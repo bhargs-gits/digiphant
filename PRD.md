@@ -1,6 +1,6 @@
 # Digiphant PRD
 
-Team: Balexina (Bhargavi Gundla, Alex Vozar, Aslina Cheng)
+Team: ABA (Bhargavi Gundla, Alex Vozar, Aslina Cheng)
 Course: TDF DesComp Project 2, Digital Twins (instructor: Joris Komen)
 Critique: Tue Dec 8, 2026. Studio work sessions: Tue Dec 1, Thu Dec 3.
 Repo: https://github.com/bhargs-gits/digiphant
@@ -20,8 +20,8 @@ A live, three-person performance in which our bodies drive a rigged elephant (it
 
 ## 3. Starting point
 
-- Unity project `Balexina_Digiphant`: Unity 6000.6.10f1, Universal 3D (URP), Apple Silicon Mac. Reference environment was 6000.6.0f1 with Python 3.14.
-- Already done (see `DIGIPHANT_SETUP.md`): starter pinned at commit 4e6dab5, `Assets/DigiPhant` imported, team scene `Assets/StudentWork/Scenes/Balexina_Digiphant.unity` set as the first build scene, `.gitignore` per `STUDENT_GIT.md`, and `setup_mac.sh` which restores the elephant and builds the tracking venv.
+- Unity project `ABA_P2`: Unity 6000.6.10f1, Universal 3D (URP), Apple Silicon Mac. Reference environment was 6000.6.0f1 with Python 3.14.
+- Already done (see `DIGIPHANT_SETUP.md`): starter pinned at commit 4e6dab5, `Assets/DigiPhant` imported, team scene `Assets/StudentWork/Scenes/ABA_P2.unity` set as the first build scene, `.gitignore` per `STUDENT_GIT.md`, and `setup_mac.sh` which restores the elephant and builds the tracking venv.
 - Instructor starter kit: https://github.com/kommanderpi/studentstarter. Not yet cloned.
   - Provides the rigged elephant (`Elephant/`), reference scene, receiver, calibration, mapping, rig control and locomotion (`DigiPhant/`), the Python MediaPipe bridge (`Tracking/bridge.py`, local UDP to Unity), recording tools, and an optional static `SavannahCourse/`.
   - Read in this order: `README.md`, `AGENT_SETUP.md`, `INTEGRATION.md`, `controls.md`, `RECORDING.md`, `STUDENT_GIT.md`.
@@ -36,7 +36,7 @@ Do one phase at a time. At the end of each phase, stop, report what works and wh
 
 ### Phase 0: Finish setup and verify
 - If `DigiPhantStarter/` or `Assets/Elephant/` is missing, run `bash setup_mac.sh` from the project root.
-- Open the project in Unity, let it import, open `Assets/StudentWork/Scenes/Balexina_Digiphant.unity`. Never edit `Assets/DigiPhant/Scenes/DigiPhant.unity`; it is the recoverable reference.
+- Open the project in Unity, let it import, open `Assets/StudentWork/Scenes/ABA_P2.unity`. Never edit `Assets/DigiPhant/Scenes/DigiPhant.unity`; it is the recoverable reference.
 - New scripts go in `Assets/StudentWork/Scripts`. Do not create duplicate class names with `Assets/DigiPhant`.
 - Verify and record in `DIGIPHANT_SETUP.md`: no compile errors, no pink materials, Play launches the bridge and shows the preview, test sliders move every part, solo neutral calibration drives the elephant, a short recording exports a playable MP4.
 - Done when all of the above are recorded as observed, not assumed.
@@ -92,7 +92,7 @@ The starter's split leaves P2 and P3 with little to do while the elephant walks.
 2. Seated or full body for the performance.
 3. Which extra MediaPipe task(s) and which controls they own.
 4. Teachable Machines classes and what each triggers.
-5. Team name is a placeholder: "Balexina" (Bhargavi + Alex + Aslina). Rename only if the team wants; it touches the folder, `productName` and the scene name.
+5. Team name: decided, "ABA". Project, folder and scene are `ABA_P2` (course convention `TeamName_P2`).
 
 ## 7. Success at critique
 

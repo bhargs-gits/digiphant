@@ -17,7 +17,7 @@ Living record of the actual setup. Update after every change.
 ## Layout
 
 ```
-Balexina_Digiphant/          project root and git repo (bhargs-gits/digiphant)
+ABA_P2/          project root and git repo (bhargs-gits/digiphant)
   Assets/DigiPhant/          copied from starter with original .meta files (tracked)
   Assets/Elephant/           copied from starter by setup_mac.sh (ignored)
   Assets/StudentWork/        team scenes and scripts (tracked)
@@ -30,15 +30,15 @@ Unity's launcher and recorder resolve `../DigiPhantStarter/Tracking/.venv/bin/py
 
 ## Changes from the template and starter
 
-- Project created from the Unity 6000.6.10f1 Universal 3D template; `productName` set to `Balexina_Digiphant`, new `productGUID`.
+- Project created from the Unity 6000.6.10f1 Universal 3D template; `productName` set to `ABA_P2`, new `productGUID`.
 - `Assets/DigiPhant` and `DigiPhant.meta` copied unmodified. No metadata regenerated.
-- Team scene `Assets/StudentWork/Scenes/Balexina_Digiphant.unity` is a byte copy of the reference scene with a new scene GUID. It is build scene 0; the reference scene is listed but disabled.
+- Team scene `Assets/StudentWork/Scenes/ABA_P2.unity` is a byte copy of the reference scene with a new scene GUID. It is build scene 0; the reference scene is listed but disabled.
 - `.gitignore`: Unity template plus the `STUDENT_GIT.md` entries.
 - No changes to tracking code, mappings or calibration yet. Default 3-person roles apply.
 - `.gitignore`: added `/Recordings/` (the recorder writes `../Recordings` from `Assets`, capital R; `/recordings/` alone misses it on case-sensitive file systems).
 - Merged from Alex's local setup (2026-11-29), see "Savannah course" and "Camera permission" below:
   - `Assets/SavannahCourse/` + `.meta` imported unchanged from the starter at `4e6dab5`.
-  - Course injected into the team scene; backup `Assets/StudentWork/Scenes/Balexina_Digiphant_BeforeSavannah.unity` (byte-identical to the scene before injection, which was itself a byte copy of the reference scene).
+  - Course injected into the team scene; backup `Assets/StudentWork/Scenes/ABA_P2_BeforeSavannah.unity` (byte-identical to the scene before injection, which was itself a byte copy of the reference scene).
   - `Assets/StudentWork/Editor/CameraPermission.cs` added (editor-only).
 
 ## Run

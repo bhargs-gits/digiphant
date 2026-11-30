@@ -1,4 +1,4 @@
-# Balexina_Digiphant
+# ABA_P2
 
 TDF DesComp Project 2 (Digital Twins). Three people drive one rigged elephant through an obstacle course with webcam body tracking (MediaPipe) in Unity.
 
@@ -7,14 +7,14 @@ Team: Bhargavi Gundla, Alex Vozar, Aslina Cheng.
 ## Get it running on your Mac
 
 ```sh
-git clone https://github.com/bhargs-gits/digiphant.git ~/Projects/Balexina_Digiphant
-cd ~/Projects/Balexina_Digiphant
+git clone https://github.com/bhargs-gits/digiphant.git ~/Projects/ABA_P2
+cd ~/Projects/ABA_P2
 bash setup_mac.sh
 ```
 
 The script clones the instructor starter (pinned commit), restores the elephant assets, builds the Python tracking environment and runs the supplied checks. You need Python 3.12 to 3.14 installed.
 
-Then: Unity Hub > Add > Add project from disk > this folder. Open with Unity 6000.6.x, open `Assets/StudentWork/Scenes/Balexina_Digiphant`, press Play.
+Then: Unity Hub > Add > Add project from disk > this folder. Open with Unity 6000.6.x, open `Assets/StudentWork/Scenes/ABA_P2`, press Play.
 
 ## Where things are
 

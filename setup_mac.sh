@@ -81,6 +81,6 @@ echo
 echo "Done. Next:"
 echo "  1. Unity Hub > Add > Add project from disk > choose: $ROOT"
 echo "  2. Open with Unity 6000.6.x, wait for import."
-echo "  3. Open Assets/StudentWork/Scenes/Balexina_Digiphant and press Play."
+echo "  3. Open Assets/StudentWork/Scenes/ABA_P2 and press Play."
 echo "Optional camera test outside Unity:"
 echo "  $VENV/bin/python DigiPhantStarter/Tracking/bridge.py --people 1 --upper-body-only"
