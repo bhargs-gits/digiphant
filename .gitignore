@@ -118,6 +118,7 @@ InitTestScene*.unity*
 **/.venv/
 **/__pycache__/
 /recordings/
+/Recordings/
 /DigiPhantStarter/
 /Assets/Elephant/
 /Assets/Elephant.meta

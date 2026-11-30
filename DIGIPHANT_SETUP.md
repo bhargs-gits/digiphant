@@ -35,6 +35,11 @@ Unity's launcher and recorder resolve `../DigiPhantStarter/Tracking/.venv/bin/py
 - Team scene `Assets/StudentWork/Scenes/Balexina_Digiphant.unity` is a byte copy of the reference scene with a new scene GUID. It is build scene 0; the reference scene is listed but disabled.
 - `.gitignore`: Unity template plus the `STUDENT_GIT.md` entries.
 - No changes to tracking code, mappings or calibration yet. Default 3-person roles apply.
+- `.gitignore`: added `/Recordings/` (the recorder writes `../Recordings` from `Assets`, capital R; `/recordings/` alone misses it on case-sensitive file systems).
+- Merged from Alex's local setup (2026-11-29), see "Savannah course" and "Camera permission" below:
+  - `Assets/SavannahCourse/` + `.meta` imported unchanged from the starter at `4e6dab5`.
+  - Course injected into the team scene; backup `Assets/StudentWork/Scenes/Balexina_Digiphant_BeforeSavannah.unity` (byte-identical to the scene before injection, which was itself a byte copy of the reference scene).
+  - `Assets/StudentWork/Editor/CameraPermission.cs` added (editor-only).
 
 ## Run
 
@@ -56,12 +61,39 @@ Static and automated (2026-11-28, Linux sandbox, fresh copy of this repo):
 - Supplied Python tests: 11 passed.
 - Every asset GUID referenced by the team scene resolves to a `.meta` in Assets (package GUIDs aside).
 
+On Alex's Mac (2026-11-24, same Unity 6000.6.10f1 / URP 17.6, Python 3.12.13 venv, same starter commit; project was then named `DigitalTwin_TDF` and merged into this repo on 2026-11-29):
+- Unity import and script compilation: no compile errors.
+- Play launched the bridge; camera opened after the macOS permission fix below. Camera preview image itself not yet confirmed by eye.
+- Unity lists camera 0 = MacBook Pro Camera, 1 = iPhone (Continuity Camera). Index 0 kept; if the preview shows the phone, set **DigiPhant Controls → DigiPhantCameraPreview → Camera Index** to 1.
+- Savannah validation tokens all OK (see below).
+- Supplied Python tests: 11 passed.
+
 Not yet verified (needs the Mac, Unity and a camera):
 - [ ] `setup_mac.sh` on the Mac itself
-- [ ] Unity import with no compile errors or pink materials
-- [ ] Play launches the bridge; camera preview appears (grant camera permission to Unity/Python)
+- [x] Unity import with no compile errors (Alex's Mac). Pink materials: not yet checked by eye
+- [x] Play launches the bridge (Alex's Mac, after camera permission fix). Preview image: confirm by eye
 - [ ] Test sliders move every body part
 - [ ] Solo neutral calibration drives the elephant
 - [ ] Three-person calibration and roles
 - [ ] Short recording exports a playable MP4
-- [ ] Savannah course injected (DigiPhant > Savannah > Inject Course into Open Scene) if the instructor course isn't supplied
+- [x] Savannah course injected (DigiPhant > Savannah > Inject Course into Open Scene) as stand-in until the instructor course is supplied
+- [ ] Course walked in Play mode (see boundary limitation)
+- [ ] Merged project opened in Unity after the merge (scene, course and CameraPermission compile)
+
+## Savannah course
+
+- Source: `DigiPhantStarter/SavannahCourse` at starter commit `4e6dab5`, imported unchanged with all `.meta` files to `Assets/SavannahCourse` (no GUID collisions). Verified by the package on Unity 6000.6.3f1 + URP; compatible with 6000.6.10f1, no material changes.
+- Integration point: the single `DigiPhant.DigiPhantLocomotion` in the scene; course anchored at its `travelRoot` (elephant start, origin). Adds root `Savannah Course [layout 4]`.
+- Injected with **DigiPhant > Savannah > Inject Course into Open Scene**. Controls, mappings, camera, tracking and locomotion settings unchanged (diffed).
+- Validation (Editor log): `SAVANNAH_BUNDLE_OK`, `SAVANNAH_VALIDATION_OK` (deterministic, seed 20261005, 18 trees, 4 landmarks, 144 units of route within a 60 x 60 stage), `SAVANNAH_SCENE_COPY_OK`, `SAVANNAH_INJECTION_OK`. Temporary validation folders removed by the tool.
+- To swap in the instructor's course later: open the backup scene or delete the `Savannah Course [layout 4]` root object.
+
+**Movement-boundary limitation (not changed, team decision):** `SAVANNAH_BOUNDARY_CHECK: existing travel radius is 15; reaching the full course may need 30.` The elephant is clamped within 15 units of its start, so the outer route and finish arch can't be reached. Option: set `DigiPhantLocomotion → Stage Radius` to 30 or more (0 = unlimited) in the team scene. Belongs to PRD Phase 2 locomotion tuning.
+
+## Camera permission (macOS)
+
+Symptom: Play launched the bridge, but it logged `OpenCV: not authorized to capture video (status 0)` and Unity never appeared under System Settings → Privacy & Security → Camera. Cause: macOS shows the camera prompt only when an app with UI opens a camera; the bridge is a windowless child process, so the request is silently dropped.
+
+Fix: `Assets/StudentWork/Editor/CameraPermission.cs` opens a camera from Unity itself (WebCamTexture) outside Play mode, once per editor session, which triggers the prompt for Unity. The bridge Unity launches then inherits that access. Also available as menu **DigiPhant → Request Camera Permission (macOS)**. After allowing, reopen Unity.
+
+If access is ever revoked: `tccutil reset Camera com.unity3d.UnityEditor5.x`, reopen Unity, Allow.
