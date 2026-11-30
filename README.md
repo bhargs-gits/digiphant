@@ -14,7 +14,7 @@ bash setup_mac.sh
 
 The script clones the instructor starter (pinned commit), restores the elephant assets, builds the Python tracking environment and runs the supplied checks. You need Python 3.12 to 3.14 installed.
 
-Then: Unity Hub > Add > Add project from disk > this folder. Open with Unity 6000.6.x, open `Assets/StudentWork/Scenes/ABA_P2`, press Play.
+Then: Unity Hub > Add > Add project from disk > this folder. Open with Unity **6000.6.10f1** (install it in Unity Hub > Installs if needed), open `Assets/StudentWork/Scenes/ABA_P2`, press Play.
 
 ## Where things are
 
