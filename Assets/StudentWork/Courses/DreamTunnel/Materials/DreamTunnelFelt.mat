@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: DreamTunnelFelt
+  m_Shader: {fileID: 4800000, guid: 890fd283af3ef42cc881c290ceaa592f, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _BlotchScale: 0.9
+    - _BlotchStrength: 0.45
+    - _Breath: 0.035
+    - _BreathSpeed: 0.55
+    - _ContactStrength: 0.6
+    - _EdgeLight: 0.3
+    - _Exposure: 1
+    - _FarDistance: 30
+    - _Fray: 0.1
+    - _GlowStrength: 0.9
+    - _GrainScale: 24
+    - _GrainStrength: 0.16
+    - _MidDistance: 17
+    - _NearDarkening: 0.45
+    - _NearDistance: 7
+    - _SpeckleStrength: 0.35
+    m_Colors:
+    - _Cobalt: {r: 0.13999996, g: 0.25999996, b: 0.65999997, a: 1}
+    - _Crease: {r: 0.03, g: 0.04, b: 0.13999996, a: 1}
+    - _Far: {r: 0.97999996, g: 0.52, b: 0.92, a: 1}
+    - _GlowColor: {r: 1, g: 0.41999996, b: 0.88, a: 1}
+    - _Lavender: {r: 0.65999997, g: 0.5, b: 0.92, a: 1}
+    - _Teal: {r: 0.12999997, g: 0.5, b: 0.7, a: 1}
+    - _Violet: {r: 0.39999998, g: 0.29999998, b: 0.8, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
