@@ -7219,15 +7219,15 @@ MonoBehaviour:
     lookBehind: 8
   - name: Tunnel
     zMin: 11.482476
-    zMax: 32.417522
+    zMax: 46.082476
     follow: 1
-    position: {x: 0, y: 2.2987118, z: 9.382476}
+    position: {x: 0, y: 4.224094, z: -9.882476}
     sideFollow: 0.2
-    fieldOfView: 42
-    lookHeight: 0.5
-    lookBehind: 8
+    fieldOfView: 50
+    lookHeight: 0.55
+    lookBehind: -6
   - name: Other room
-    zMin: 32.417522
+    zMin: 46.082476
     zMax: 1000
     follow: 0
     position: {x: 2.2, y: 4.1225786, z: 62.6}

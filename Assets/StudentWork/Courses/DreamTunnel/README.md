@@ -23,7 +23,7 @@ works too: W/S, A/D, Shift, R.
 | Section | Course Z | Camera shot |
 | --- | --- | --- |
 | Real room | -14 to 8 | Fixed, high in the back corner, watching the elephant walk to the little door |
-| Tunnel | 8.6 to 42.6 | Ahead of the elephant, looking back into the tunnel (the approved tunnel look) |
+| Tunnel | 8.6 to 42.6 | Behind the elephant and just above its back, looking ahead down the tunnel, so steering matches what you see. It stays on until the elephant is halfway out of the far door. |
 | Other room | 43.2 to 65.2 | Fixed, facing the little door: you see the elephant coming down the glowing tunnel through it, then stepping out |
 
 The camera cuts between shots. When the elephant gets close to a door, it's gently lined up

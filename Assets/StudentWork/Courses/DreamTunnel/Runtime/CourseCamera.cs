@@ -5,8 +5,9 @@ namespace ABA.Tunnel
 {
     /// <summary>
     /// Course camera: one shot per section, chosen by how far along the course (local Z) the
-    /// elephant is, with a cut between shots. A "follow" shot sits ahead of the elephant and looks
-    /// back past it (the tunnel view); a fixed shot stays put in a room and turns to watch it.
+    /// elephant is, with a cut between shots. A "follow" shot moves with the elephant at a fixed
+    /// offset (the tunnel view sits behind it, looking ahead); a fixed shot stays put in a room and
+    /// turns to watch it.
     /// Runs after DigiPhant and CourseBounds. In this scene DigiPhantLocomotion.followElephant is
     /// off, so this is the only thing moving the camera.
     /// </summary>
@@ -27,7 +28,7 @@ namespace ABA.Tunnel
             [Range(10, 90)] public float fieldOfView = 45;
             [Tooltip("Aim height as a fraction of the elephant's height.")]
             [Range(0, 1.5f)] public float lookHeight = .5f;
-            [Tooltip("Follow shots only: how far behind the elephant the camera aims.")]
+            [Tooltip("Follow shots only: how far behind the elephant the camera aims. Negative aims ahead of it.")]
             public float lookBehind = 8;
         }
 

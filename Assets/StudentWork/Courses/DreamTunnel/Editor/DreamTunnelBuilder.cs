@@ -143,7 +143,9 @@ namespace ABA.Tunnel.EditorTools
             zoneLights.entries = entries.ToArray();
 
             // Camera: one shot per section.
-            float camHeight = floor + Mathf.Max(1.8f, height * .62f), ahead = length * .5f + 6.5f;
+            // Tunnel: behind the elephant and just above its back, so performers see where they're
+            // steering. Kept below the door top because the camera passes through both doorways.
+            float camHeight = floor + Mathf.Min(height * 1.05f, doorHeight - 1f), behind = length * .5f + 7f;
             var director = course.AddComponent<CourseCamera>();
             director.travelRoot = travel;
             director.targetCamera = camera;
@@ -152,9 +154,9 @@ namespace ABA.Tunnel.EditorTools
             {
                 new CourseCamera.Shot { name = "Real room", zMin = -1000, zMax = TunnelStart + length * .5f,
                     position = new Vector3(5.5f, floor + 8.5f, realBack + 1.6f), sideFollow = .15f, fieldOfView = 50, lookHeight = .45f },
-                new CourseCamera.Shot { name = "Tunnel", zMin = TunnelStart + length * .5f, zMax = TunnelEnd - ahead - .8f, follow = true,
-                    position = new Vector3(0, camHeight, ahead), fieldOfView = 42, lookHeight = .5f, lookBehind = 8 },
-                new CourseCamera.Shot { name = "Other room", zMin = TunnelEnd - ahead - .8f, zMax = 1000,
+                new CourseCamera.Shot { name = "Tunnel", zMin = TunnelStart + length * .5f, zMax = OtherDoorZ + length * .5f, follow = true,
+                    position = new Vector3(0, camHeight, -behind), fieldOfView = 50, lookHeight = .55f, lookBehind = -6 },
+                new CourseCamera.Shot { name = "Other room", zMin = OtherDoorZ + length * .5f, zMax = 1000,
                     position = new Vector3(2.2f, floor + 4.6f, otherFar - 2.6f), sideFollow = .3f, fieldOfView = 46, lookHeight = .45f },
             };
 
