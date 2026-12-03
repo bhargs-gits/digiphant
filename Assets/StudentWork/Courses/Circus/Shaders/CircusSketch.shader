@@ -7,9 +7,14 @@
 //       triangles; each vertex is pushed out along its normal by uv.x, so only the rim shows,
 //       as a pencil line. Lines break up where the drawing is fading.
 //
-// Vertex colour alpha is "how much has been drawn": 1 = fully drawn, 0 = blank paper.
+// Vertex colour alpha is "how much has been drawn": 1 = fully drawn, 0 = blank paper. Vertex
+// colour RGB tints the fill (paper scraps, floor tiles); white leaves it as it is.
+// Flutter: vertices with uv.y > 0 bob and sway gently; uv.y is their phase, so a quad whose
+// corners share it moves as one piece (drifting paper scraps).
 // The lines "boil" (redraw slightly differently a few times a second), like hand-drawn animation.
 // Uses the scene fog, so things fade into the white with distance when the fog is white.
+// Trail (WorldTrailDissolve): where _Trail is on, the places the elephant has walked past break
+// into squares that turn to blank, pencil-edged paper and then vanish (driven by global values).
 Shader "ABA/Circus/Sketch"
 {
     Properties
@@ -35,9 +40,13 @@ Shader "ABA/Circus/Sketch"
         _BreakScale ("Gap Scale", Range(0.1, 10)) = 2.2
 
         _Fog ("Scene Fog", Range(0, 1)) = 1
+        _Flutter ("Flutter (units)", Range(0, 1)) = 0
 
         [Header(Animation)]
         _Boil ("Redraws Per Second", Range(0, 24)) = 6
+
+        [Header(Dissolving behind the elephant)]
+        _Trail ("Dissolve Behind The Elephant (set by WorldTrailDissolve)", Range(0, 1)) = 0
 
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
@@ -54,8 +63,16 @@ Shader "ABA/Circus/Sketch"
             half _Hatch, _HatchBias, _HatchInk, _Grain;
             float _HatchSpacing;
             float4 _LightDir;
-            float _Extrude, _InkOnly, _Jitter, _Break, _Gaps, _BreakScale, _Boil, _Fog;
+            float _Extrude, _InkOnly, _Jitter, _Break, _Gaps, _BreakScale, _Boil, _Fog, _Flutter;
+            float _Trail;
         CBUFFER_END
+
+        // Set globally by WorldTrailDissolve (all zero, so off, until it runs).
+        TEXTURE2D(_TrailMap); SAMPLER(sampler_TrailMap);   // per spot: r = when the elephant passed, g = how strongly
+        float4x4 _TrailWorldToCourse;
+        float4 _TrailMapRect;   // course x, z of the map's corner; 1 / its width, 1 / its depth
+        float4 _TrailParams;    // now, delay, 1 / duration, square size (0 = off)
+        float4 _TrailLook;      // paper band, floor height (course), how much higher squares go first, pencil width
 
         struct Attributes
         {
@@ -87,6 +104,11 @@ Shader "ABA/Circus/Sketch"
         // The outline hull: pushed out along the normal by uv.x, wobbling a little each redraw.
         float3 SketchPosition(float3 positionOS, float3 normalOS, float2 uv)
         {
+            if (_Flutter > 0 && uv.y > 0)
+            {
+                float t = _Time.y, phase = uv.y * 6.2831853;
+                positionOS += float3(sin(t * 0.53 + phase * 2.0) * 0.5, sin(t * 1.1 + phase), cos(t * 0.71 + phase * 3.0) * 0.5) * _Flutter;
+            }
             if (_Extrude <= 0) return positionOS;
             float wobble = ValueNoise(positionOS * 2.3 + BoilFrame() * 17.13) - 0.5;
             return positionOS + normalOS * uv.x * _Extrude * max(0.2, 1.0 + wobble * _Jitter * 2.0);
@@ -99,6 +121,35 @@ Shader "ABA/Circus/Sketch"
             float n = ValueNoise(positionWS * _BreakScale + BoilFrame() * 3.1);
             clip(n - _Gaps - (1.0 - drawn) * _Break);
             clip(drawn - 0.02);
+        }
+
+        // Behind the elephant: squares (cubes, in course space) go in a random order, upper ones a
+        // little sooner; each is blank paper with a pencilled edge for a moment, then is gone.
+        // Clips the gone ones; returns x = 1 on a paper square, y = its pencil edge.
+        float2 TrailDissolve(float3 positionWS, float3 normalWS)
+        {
+            if (_Trail <= 0 || _TrailParams.w <= 0) return 0;
+            float size = _TrailParams.w;
+            float3 cp = mul(_TrailWorldToCourse, float4(positionWS, 1.0)).xyz;
+            float3 cell = floor(cp / size);
+            float2 uv = ((cell.xz + 0.5) * size - _TrailMapRect.xy) * _TrailMapRect.zw;
+            if (any(uv < 0.0) || any(uv > 1.0)) return 0;
+            float2 touch = SAMPLE_TEXTURE2D_LOD(_TrailMap, sampler_TrailMap, uv, 0).rg;
+            float d = touch.y * saturate((_TrailParams.x - touch.x - _TrailParams.y) * _TrailParams.z);
+            if (d <= 0) return 0;
+            float high = saturate((cp.y - _TrailLook.y) / 14.0);
+            float order = Hash31(cell * 1.618 + 17.0) * (1.0 - _TrailLook.z * high);
+            float band = _TrailLook.x * saturate(d * 8.0);
+            clip(order - d);
+            if (_InkOnly > 0.5) { clip(order - d - band); return 0; }   // outlines go with the colour
+            if (order >= d + band) return 0;
+            // Pencil round the square, in the two directions along the surface.
+            float3 f = abs(frac(cp / size) - 0.5);
+            float3 n = abs(normalWS);
+            float2 e = n.y >= max(n.x, n.z) ? f.xz : (n.x >= n.z ? f.yz : f.xy);
+            float m = (0.5 - max(e.x, e.y)) * size;
+            float aa = max(fwidth(m), 1e-4);
+            return float2(1.0, 1.0 - smoothstep(_TrailLook.w - aa, _TrailLook.w + aa, m));
         }
         ENDHLSL
 
@@ -121,6 +172,7 @@ Shader "ABA/Circus/Sketch"
                 float3 normalWS   : TEXCOORD1;
                 half   drawn      : TEXCOORD2;
                 half   fog        : TEXCOORD3;
+                half3  tint       : TEXCOORD4;
             };
 
             Varyings Vert(Attributes input)
@@ -131,6 +183,7 @@ Shader "ABA/Circus/Sketch"
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.drawn = input.color.a;
+                output.tint = input.color.rgb;
                 output.fog = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
@@ -145,12 +198,14 @@ Shader "ABA/Circus/Sketch"
             half4 Frag(Varyings input, bool frontFace : SV_IsFrontFace) : SV_Target
             {
                 ClipInk(input.positionWS, input.drawn);
+                float2 trail = TrailDissolve(input.positionWS, input.normalWS);
                 float frame = BoilFrame();
+                half3 fill = _Fill.rgb * input.tint;
                 half3 c;
                 if (_InkOnly > 0.5)
                 {
                     half pressure = 0.75 + 0.25 * ValueNoise(input.positionWS * 4.0 + frame);
-                    c = lerp(_Fill.rgb, _Ink.rgb, pressure);
+                    c = lerp(fill, _Ink.rgb, pressure);
                 }
                 else
                 {
@@ -163,10 +218,11 @@ Shader "ABA/Circus/Sketch"
                     ink = max(ink, HatchLine(px.y + px.x * 0.25, _HatchSpacing * 0.9) * step(0.78, shade));
                     // Strokes start and stop instead of running forever.
                     ink *= smoothstep(0.25, 0.55, ValueNoise(float3(px * 0.025, frame * 0.37)));
-                    c = lerp(_Fill.rgb, _Ink.rgb, ink * _HatchInk);
+                    c = lerp(fill, _Ink.rgb, ink * _HatchInk);
                     c *= 1.0 - _Grain * ValueNoise(input.positionWS * 9.0);
                 }
                 c = lerp(_Paper.rgb, c, saturate(input.drawn));
+                if (trail.x > 0) c = lerp(_Paper.rgb, _Ink.rgb, trail.y * 0.8);
                 c = lerp(c, MixFog(c, input.fog), _Fog);
                 return half4(c, 1.0);
             }
@@ -204,6 +260,7 @@ Shader "ABA/Circus/Sketch"
             half DepthFrag(DepthVaryings input) : SV_Target
             {
                 ClipInk(input.positionWS, input.drawn);
+                TrailDissolve(input.positionWS, float3(0, 1, 0));
                 return input.positionCS.z;
             }
             ENDHLSL
@@ -241,6 +298,7 @@ Shader "ABA/Circus/Sketch"
             half4 NormalsFrag(NormalsVaryings input, bool frontFace : SV_IsFrontFace) : SV_Target
             {
                 ClipInk(input.positionWS, input.drawn);
+                TrailDissolve(input.positionWS, input.normalWS);
                 float3 n = normalize(input.normalWS);
                 return half4(frontFace ? n : -n, 0.0);
             }

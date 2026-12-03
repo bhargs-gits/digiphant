@@ -46,6 +46,10 @@ namespace ABA.Tunnel
         [Min(0)] public float endOpeningHeight = 0;
         [Tooltip("Length over which each end blends from the round tube into the doorway shape.")]
         [Min(.1f)] public float endBlendLength = 5;
+        [Tooltip("Keep the round tube at the start (back) end instead of blending into the doorway shape.")]
+        public bool roundStart;
+        [Tooltip("Keep the round tube at the far end instead of blending into the doorway shape.")]
+        public bool roundEnd;
         [Range(24, 192)] public int segments = 128;
 
         [Header("Bend (optional)")]
@@ -179,7 +183,8 @@ namespace ABA.Tunnel
         float EndBlend(float z, float zStart, float zEnd)
         {
             if (endOpeningHeight <= 0 || endOpeningHalfWidth <= 0) return 0;
-            float k = Mathf.Clamp01(Mathf.Min(z - zStart, zEnd - z) / endBlendLength);
+            float into = Mathf.Min(roundStart ? float.MaxValue : z - zStart, roundEnd ? float.MaxValue : zEnd - z);
+            float k = Mathf.Clamp01(into / endBlendLength);
             return 1 - k * k * (3 - 2 * k);
         }
 

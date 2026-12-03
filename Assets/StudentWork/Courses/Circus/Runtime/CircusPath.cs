@@ -54,6 +54,10 @@ namespace ABA.Circus
             [Range(10, 90)] public float fieldOfView = 55;
             [Tooltip("Chase camera: keep the camera inside this rectangle (course XZ: x, z, width, depth), e.g. in front of walls. Zero size = no limit.")]
             public Rect cameraBounds;
+            [Tooltip("Chase mode: course XZ boxes the camera must stay out of (e.g. a greenhouse). It's pulled in toward the elephant, and up.")]
+            public Rect[] cameraKeepOut;
+            [Tooltip("Chase mode: the camera keeps looking along the area's yaw instead of swinging round behind the elephant when it turns. It still follows where the elephant goes.")]
+            public bool fixedHeading;
 
             [NonSerialized] public float[] distance;
 
@@ -76,6 +80,16 @@ namespace ABA.Circus
         public Funnel[] funnels = Array.Empty<Funnel>();
         [Tooltip("Round things the elephant can't walk through (trees): x, z, and radius including the elephant's own half-width.")]
         public Vector3[] obstacles = Array.Empty<Vector3>();
+
+        [Serializable]
+        public struct Wall
+        {
+            public Vector2 a, b;
+            [Tooltip("How close the elephant's centre can get: half the wall's thickness plus the elephant's half-width.")]
+            public float radius;
+        }
+        [Tooltip("Straight walls the elephant can't walk through (hedges, railings), as segments.")]
+        public Wall[] walls = Array.Empty<Wall>();
         [Tooltip("Degrees per second used to ease the elephant back within a region's turn limit.")]
         public float yawCorrectionSpeed = 120;
 
@@ -129,11 +143,23 @@ namespace ABA.Circus
                 }
                 p = bestPoint;
             }
-            foreach (var o in obstacles)
+            // Twice, so being pushed off one obstacle into a neighbouring one gets resolved too.
+            for (int pass = 0; pass < 2; pass++)
             {
-                Vector2 away = p - new Vector2(o.x, o.y);
-                if (away.sqrMagnitude < o.z * o.z)
-                    p = new Vector2(o.x, o.y) + (away.sqrMagnitude > 1e-6f ? away.normalized : Vector2.right) * o.z;
+                foreach (var o in obstacles)
+                {
+                    Vector2 away = p - new Vector2(o.x, o.y);
+                    if (away.sqrMagnitude < o.z * o.z)
+                        p = new Vector2(o.x, o.y) + (away.sqrMagnitude > 1e-6f ? away.normalized : Vector2.right) * o.z;
+                }
+                foreach (var w in walls)
+                {
+                    Vector2 ab = w.b - w.a;
+                    float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - w.a, ab) / ab.sqrMagnitude) : 0;
+                    Vector2 closest = w.a + ab * t, away = p - closest;
+                    if (away.sqrMagnitude < w.radius * w.radius)
+                        p = closest + (away.sqrMagnitude > 1e-6f ? away.normalized : Right(ab.normalized)) * w.radius;
+                }
             }
             CurrentIndex = inside;
             var region = regions[inside];

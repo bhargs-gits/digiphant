@@ -20,10 +20,13 @@ namespace ABA.Circus.EditorTools
     ///   far platform    z 45 .. 60.4, closed by a velvet backdrop with two doorways at x = -6 and +6
     ///   pretty tunnel   left doorway, curving out to the End of the World (centred x -30)
     ///   nasty tunnel    right doorway, curving out to the garden (centred x +30)
-    ///   nasty connector straight across from the End of the World to the garden (z 112)
-    ///   End of the World  x -46 .. -14.8, z 92.8 .. 128 (walkable): white paper and pencil trees that
-    ///                   fade out into white fog; paper walls south and east hold the tunnel mouths
-    /// Stage 3: the garden is still a placeholder ground pad.
+    ///   nasty connector from the End of the World (door at z 180, the end of its path) down through
+    ///                   the strip between the two areas to the garden (door at z 112)
+    ///   End of the World  x -135 .. -14.8, z 92.8 .. 215 (walkable): a white, half-made world of wire
+    ///                   trees, paper scraps and floor tiles, complete where the path starts and coming
+    ///                   apart along it into white; the tunnel mouths are round holes in white paper
+    ///   Garden          x 14.8 .. 46, z 92.8 .. 128: the end. A night garden laid out as an elephant's
+    ///                   face; reaching the spot between its eyes lifts the camera overhead to show it
     /// Rebuilding replaces the "Circus Course" object, its lights and materials, and the camera
     /// setup. Everything else in the scene is kept. It never touches ABA_P2 or ABA_Tunnel.
     /// </summary>
@@ -37,6 +40,11 @@ namespace ABA.Circus.EditorTools
         const string LitShader = "Universal Render Pipeline/Lit";
         const string UnlitShader = "Universal Render Pipeline/Unlit";
         const string SketchShader = "ABA/Circus/Sketch";
+        const string GlowShader = "ABA/Circus/Glow";
+        const string FlakeShader = "ABA/Circus/Flake";
+        const string OrnamentShader = "ABA/Circus/Ornament";
+        const string VeilShader = "ABA/Circus/Mouth Veil";
+        const string WebShader = "ABA/Circus/Web";
         const string RootName = "Circus Course";
         const string CameraFillName = "Circus Camera Fill";
         static readonly string[] HiddenStageObjects = { "Stage", "Stage distance grid (4 units)" };
@@ -49,13 +57,27 @@ namespace ABA.Circus.EditorTools
         const float DoorX = 6;
         const float AreaEdgeZ = 92.8f, AreaFarZ = 128, AreaInnerX = 14.8f, AreaOuterX = 46;
         const float FacadeDepth = .8f, ConnectorZ = 112, BranchX = 30;
-        // The End of the World's paper and fog reach this far west and north (beyond the walkable area).
-        const float VoidWestX = -95, VoidNorthZ = 175, PaperHeight = 45;
-        static readonly Vector2 WorldHeart = new Vector2(-24, 104);
+        /// <summary>Z where the nasty connector leaves the End of the World (its garden door is at ConnectorZ).</summary>
+        /// It's far up the End of the World's east side, at the end of its path, so it's never seen
+        /// together with the pretty tunnel's mouth (they're 87 apart; the white fog ends at 70).
+        const float ConnectorWorldZ = 180;
+        // The End of the World's tunnel mouths are round holes in the paper. The felt stops this far
+        // behind the paper; a paper sleeve bridges the gap.
+        const float RoundMouthGap = .4f, SleeveDepth = 1.3f;
+        // The End of the World: walkable out to WorldWestX / WorldNorthZ; its paper and fog reach on to
+        // VoidWestX / VoidNorthZ. It only grows west and north, away from the garden.
+        const float WorldWestX = -135, WorldNorthZ = 215;
+        const float VoidWestX = -230, VoidNorthZ = 310, PaperHeight = 70;
         static Rect WorldRect => Rect.MinMaxRect(VoidWestX, AreaEdgeZ, -AreaInnerX, VoidNorthZ);
 
         // Set per build from the elephant's size.
         static float doorWidth, doorHeight;
+        // The connector's round End of the World end: how far its felt tube reaches either side of
+        // its centre line, and its top (course y). Anything it passes through needs a gap this big.
+        static float connectorMouthHalfWidth, connectorMouthTop;
+        // The round mouths where the nasty tunnel and the connector open into the garden: how far
+        // their ragged felt reaches from the centre line, and the centre's height.
+        static float nastyMouthHalfWidth, nastyMouthCentre, connectorMouthCentre, connectorDrift;
 
         [MenuItem("ABA/Circus/Create or Rebuild Circus Scene")]
         public static void CreateOrRebuild()
@@ -130,14 +152,26 @@ namespace ABA.Circus.EditorTools
             var pretty = BranchRoute(-1);
             var nasty = BranchRoute(+1);
             var connector = ConnectorRoute();
-            var prettyTunnel = BuildTunnel(c, "Pretty Tunnel", pretty, floor, width, length, height, travel, m.felt, false);
-            var nastyTunnel = BuildTunnel(c, "Nasty Tunnel", nasty, floor, width, length, height, travel, m.nastyFelt, true);
-            var connectorTunnel = BuildTunnel(c, "Nasty Connector", connector, floor, width, length, height, travel, m.nastyFelt, true);
+            var prettyTunnel = BuildTunnel(c, "Pretty Tunnel", pretty, floor, width, length, height, travel, m.felt, false, roundEnd: true);
+            var nastyTunnel = BuildTunnel(c, "Nasty Tunnel", nasty, floor, width, length, height, travel, m.nastyFelt, true, roundEnd: true);
+            var connectorTunnel = BuildTunnel(c, "Nasty Connector", connector, floor, width, length, height, travel, m.nastyFelt, true, roundStart: true, roundEnd: true);
             DressPretty(c, pretty, floor, prettyTunnel.centerHeight);
             DressNasty(c, "Nasty Tunnel Dressing", nasty, floor, nastyTunnel.centerHeight, 5, m);
             DressNasty(c, "Nasty Connector Dressing", connector, floor, connectorTunnel.centerHeight, 9, m);
-            var obstacles = BuildEndOfWorld(c, travel, floor, width, length, m);
-            BuildGarden(c, floor, m);
+            connectorMouthHalfWidth = connectorTunnel.radius * 1.06f + connectorTunnel.drift + .3f;
+            connectorMouthTop = connectorTunnel.centerHeight + connectorMouthHalfWidth;
+            connectorMouthCentre = connectorTunnel.centerHeight;
+            connectorDrift = connectorTunnel.drift;
+            nastyMouthHalfWidth = nastyTunnel.radius * 1.06f + nastyTunnel.drift * .5f + .3f;
+            nastyMouthCentre = nastyTunnel.centerHeight;
+            var obstacles = BuildEndOfWorld(c, travel, floor, width, length, prettyTunnel, m);
+            var walls = new List<CircusPath.Wall>();
+            // The connector's felt roof, above the deck: the garden's thicket sits on top of it.
+            float connectorRoof = connectorTunnel.GetComponent<MeshFilter>().sharedMesh.bounds.max.y - floor;
+            BuildGarden(c, floor, width, connectorRoof, m, obstacles, walls);
+            // Both tunnels into the garden run into darkness: the garden only shows once the elephant is at the end.
+            GardenVeil(c, "Mouth Veil (nasty tunnel)", nasty, nastyTunnel, travel, length, m.nightVeil);
+            GardenVeil(c, "Mouth Veil (nasty connector)", connector, connectorTunnel, travel, length, m.nightVeil);
 
             // Movement limits and camera, per region.
             float half = Mathf.Max(width, length) * .5f, margin = .3f;
@@ -182,8 +216,8 @@ namespace ABA.Circus.EditorTools
                 Tube("Pretty tunnel", pretty, Mathf.Min(1.6f, tunnelHalf)),
                 Tube("Nasty tunnel", nasty, Mathf.Min(1.3f, tunnelHalf - .4f)),
                 Tube("Nasty connector", connector, Mathf.Min(1.3f, tunnelHalf - .4f)),
-                Open("End of the World", -AreaOuterX, -AreaInnerX, AreaEdgeZ, AreaFarZ),
-                Open("Garden (placeholder)", AreaInnerX, AreaOuterX, AreaEdgeZ, AreaFarZ),
+                Open("End of the World", WorldWestX, -AreaInnerX, AreaEdgeZ, WorldNorthZ),
+                Open("Garden", AreaInnerX, GardenEastX, AreaEdgeZ, GardenNorthZ),
             };
             var funnels = new List<CircusPath.Funnel>
             {
@@ -199,10 +233,45 @@ namespace ABA.Circus.EditorTools
             }
             path.funnels = funnels.ToArray();
             path.obstacles = obstacles.ToArray();
+            path.walls = walls.ToArray();
+            var gardenRegion = Array.Find(path.regions, r => r.name == "Garden");
+            gardenRegion.cameraBounds = Rect.MinMaxRect(AreaInnerX + .6f, AreaEdgeZ + .6f, GardenEastX - .6f, GardenNorthZ - .6f);
+            float glasshouseReach = GlasshouseRadius / Mathf.Cos(Mathf.PI / 8) + .8f;
+            gardenRegion.cameraKeepOut = new[] { new Rect(GlasshouseCenter - Vector2.one * glasshouseReach, Vector2.one * glasshouseReach * 2) };
             // Keep the chase camera in front of the paper walls that hold the tunnel mouths.
-            Array.Find(path.regions, r => r.name == "End of the World").cameraBounds =
-                Rect.MinMaxRect(VoidWestX, AreaEdgeZ + .6f, -AreaInnerX - .6f, VoidNorthZ);
+            var worldRegion = Array.Find(path.regions, r => r.name == "End of the World");
+            worldRegion.cameraBounds = Rect.MinMaxRect(VoidWestX, AreaEdgeZ + .6f, -AreaInnerX - .6f, VoidNorthZ);
+            // The user asked for the camera not to turn when the elephant turns here: it keeps looking
+            // north (into the world) and only follows the elephant around.
+            worldRegion.fixedHeading = true;
+            worldRegion.yaw = 0;
             path.Prepare();
+            // Silk choking the nasty tunnels, kept out of the corridor the elephant and camera use.
+            var nastyRegion = Array.Find(path.regions, r => r.name == "Nasty tunnel");
+            float clearHalf = nastyRegion.halfWidth + width * .5f + .25f, clearHeight = height + .3f;
+            float cameraClearHalf = nastyRegion.halfWidth * nastyRegion.sideFollow + .8f, cameraClearHeight = tunnelCamHeight - floor + .9f;
+            foreach (var (region, tunnel, dressing, webSeed) in new[] { ("Nasty tunnel", nastyTunnel, "Nasty Tunnel Dressing", 21), ("Nasty connector", connectorTunnel, "Nasty Connector Dressing", 37) })
+            {
+                var holder = c.Find(dressing);
+                var silk = holder.gameObject.AddComponent<TunnelWebs>();
+                silk.enabled = false;
+                silk.path = path;
+                silk.regionName = region;
+                silk.travelRoot = travel;
+                silk.floor = floor;
+                silk.center = tunnel.centerHeight;
+                silk.clearHalfWidth = clearHalf;
+                silk.clearHeight = clearHeight;
+                silk.cameraHalfWidth = cameraClearHalf;
+                silk.cameraHeight = cameraClearHeight;
+                silk.reach = length * .5f;
+                silk.webMaterial = m.silk;
+                silk.rootMaterial = m.tendril;
+                silk.cocoonMaterial = m.cocoon;
+                silk.seed = webSeed;
+                silk.BakeProfile(tunnel.GetComponent<MeshFilter>());
+                silk.enabled = true;
+            }
 
             var director = course.AddComponent<CircusCamera>();
             director.path = path;
@@ -227,6 +296,16 @@ namespace ABA.Circus.EditorTools
                 camera.farClipPlane = 300;
                 camera.clearFlags = CameraClearFlags.SolidColor;
                 camera.backgroundColor = new Color(.025f, .01f, .008f);
+                // Post-processing on, for the garden's bloom. The project's default volume profile is
+                // neutral, so only places with their own Volume (the garden) look any different.
+                var cameraData = camera.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>()
+                                 ?? camera.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+                cameraData.renderPostProcessing = true;
+                // SMAA smooths the thousands of thin stems and tiny glowing flowers (MSAA is off in
+                // the project's pipeline asset), which would otherwise shimmer.
+                cameraData.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                cameraData.antialiasingQuality = UnityEngine.Rendering.Universal.AntialiasingQuality.High;
+                EditorUtility.SetDirty(cameraData);
                 director.Snap();
                 EditorUtility.SetDirty(camera);
             }
@@ -272,7 +351,27 @@ namespace ABA.Circus.EditorTools
                         ambientGround = new Color(.66f, .66f, .66f), background = Color.white,
                     },
                 },
+                new CircusAtmosphere.Zone
+                {
+                    name = "Garden", area = Rect.MinMaxRect(AreaInnerX - .8f, AreaEdgeZ - .8f, 130, 260), blend = 14,
+                    look = new CircusAtmosphere.Look
+                    {
+                        fog = new Color(.02f, .03f, .07f), fogStart = 55, fogEnd = 230,
+                        ambientSky = new Color(.14f, .18f, .34f), ambientEquator = new Color(.08f, .09f, .17f),
+                        ambientGround = new Color(.04f, .05f, .07f), background = GardenSky,
+                    },
+                },
             };
+
+            // The end: between the garden's eyes, the camera rises to show the elephant's face.
+            var reveal = course.AddComponent<GardenReveal>();
+            reveal.travelRoot = travel;
+            reveal.targetCamera = camera;
+            reveal.trigger = RevealTrigger;
+            reveal.triggerRadius = 4;
+            reveal.garden = GardenRect;
+            // High enough to fit the whole garden in a 55 degree view.
+            reveal.overhead = new Vector3(GardenRect.center.x, floor + (GardenRect.height * .5f + 3) / Mathf.Tan(27.5f * Mathf.Deg2Rad), GardenRect.center.y);
 
             AssetDatabase.SaveAssets();
             EditorSceneManager.MarkSceneDirty(scene);
@@ -331,7 +430,7 @@ namespace ABA.Circus.EditorTools
             r.Add(new Vector2(x0, BackdropBack));
             r.tunnelStart = r.Length;
             Vector2 p0 = new Vector2(x0, BackdropBack), p1 = new Vector2(x0, BackdropBack + 11),
-                    p2 = new Vector2(x1, AreaEdgeZ - FacadeDepth - 12), p3 = new Vector2(x1, AreaEdgeZ - FacadeDepth);
+                    p2 = new Vector2(x1, AreaEdgeZ - FacadeDepth - 12), p3 = new Vector2(x1, AreaEdgeZ - (side < 0 ? RoundMouthGap : FacadeDepth));
             const int steps = 48;
             for (int i = 1; i <= steps; i++)
             {
@@ -344,16 +443,41 @@ namespace ABA.Circus.EditorTools
             return r;
         }
 
-        /// <summary>Straight across from the End of the World to the garden.</summary>
+        /// <summary>
+        /// From the End of the World (door at ConnectorWorldZ on its east side, the end of its path) to
+        /// the garden (door at ConnectorZ on its west side): east out of the paper, a right turn south,
+        /// down the strip between the two areas with a gentle swing, and a left turn east into the garden.
+        /// </summary>
         static Route ConnectorRoute()
         {
             var r = new Route();
-            r.Add(new Vector2(-AreaInnerX - 7, ConnectorZ));
-            r.Add(new Vector2(-AreaInnerX, ConnectorZ));
-            r.Add(new Vector2(-AreaInnerX + FacadeDepth, ConnectorZ));
+            const float turn = 9, swing = 3;
+            float x0 = -AreaInnerX + RoundMouthGap + 1;   // the felt's back end (backLength 1 behind) stops short of the paper
+            r.Add(new Vector2(-AreaInnerX - 7, ConnectorWorldZ));
+            r.Add(new Vector2(-AreaInnerX, ConnectorWorldZ));
+            r.Add(new Vector2(x0, ConnectorWorldZ));
             r.tunnelStart = r.Length;
-            float x0 = -AreaInnerX + FacadeDepth, x1 = AreaInnerX - FacadeDepth;
-            for (int i = 1; i <= 12; i++) r.Add(new Vector2(Mathf.Lerp(x0, x1, i / 12f), ConnectorZ));
+            const int steps = 16;
+            Vector2 c1 = new Vector2(x0, ConnectorWorldZ - turn);              // right turn, east to south
+            for (int i = 1; i <= steps; i++)
+            {
+                float a = Mathf.PI * .5f * (1 - i / (float)steps);
+                r.Add(c1 + new Vector2(Mathf.Sin(Mathf.PI * .5f - a), Mathf.Cos(Mathf.PI * .5f - a)) * turn);
+            }
+            float xRun = x0 + turn, zTop = ConnectorWorldZ - turn, zBottom = ConnectorZ + turn;
+            int run = Mathf.CeilToInt((zTop - zBottom) / 1.5f);
+            for (int i = 1; i <= run; i++)
+            {
+                float t = i / (float)run, bump = Mathf.Sin(Mathf.PI * t);
+                r.Add(new Vector2(xRun + swing * bump * bump, Mathf.Lerp(zTop, zBottom, t)));
+            }
+            Vector2 c2 = new Vector2(xRun + turn, zBottom);                    // left turn, south to east
+            for (int i = 1; i <= steps; i++)
+            {
+                float a = Mathf.PI * .5f * i / steps;
+                r.Add(c2 + new Vector2(-Mathf.Cos(a), -Mathf.Sin(a)) * turn);
+            }
+            r.Add(new Vector2(AreaInnerX - FacadeDepth, ConnectorZ));
             r.tunnelEnd = r.Length;
             r.Add(new Vector2(AreaInnerX, ConnectorZ));
             r.Add(new Vector2(AreaInnerX + 7, ConnectorZ));
@@ -776,7 +900,7 @@ namespace ABA.Circus.EditorTools
         // ------------------------------------------------------------------ tunnels
 
         static DreamTunnel BuildTunnel(Transform course, string name, Route route, float floor, float width, float length, float height,
-            Transform travel, Material material, bool nasty)
+            Transform travel, Material material, bool nasty, bool roundStart = false, bool roundEnd = false)
         {
             var (start, tangent) = route.Sample(route.tunnelStart);
             float yaw = CircusPath.Heading(tangent);
@@ -794,6 +918,9 @@ namespace ABA.Circus.EditorTools
             tunnel.endOpeningHalfWidth = doorWidth * .5f + .35f;
             tunnel.endOpeningHeight = doorHeight + .35f;
             tunnel.endBlendLength = 5;
+            // Ends opening into the End of the World stay round, to meet a round hole in the paper.
+            tunnel.roundStart = roundStart;
+            tunnel.roundEnd = roundEnd;
             if (nasty)
             {
                 tunnel.seed = name.Length * 13 + 5;
@@ -827,6 +954,28 @@ namespace ABA.Circus.EditorTools
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
             tunnel.Rebuild();
             return tunnel;
+        }
+
+        /// <summary>
+        /// A dark disc over the end of a tunnel into the garden, facing into the tunnel (MouthVeil): from
+        /// inside, the tunnel just runs on into darkness and the garden stays hidden. It only opens, from
+        /// the middle, over the elephant's last couple of steps, and is fully open as its trunk reaches the end.
+        /// As wide as the felt's ragged opening, so no sliver of the garden shows round it.
+        /// </summary>
+        static void GardenVeil(Transform course, string name, Route route, DreamTunnel tunnel, Transform travel, float length, Material material)
+        {
+            var (end, tangent) = route.Sample(route.tunnelEnd);
+            float size = (tunnel.radius * 1.06f + tunnel.drift + .3f) * 2;
+            Vector2 at = end + tangent * .03f;
+            var veil = Prop(name, PrimitiveType.Quad, course, new Vector3(at.x, tunnel.centerHeight, at.y), Vector3.one * size, material,
+                new Vector3(0, CircusPath.Heading(tangent), 0));
+            var renderer = veil.GetComponent<MeshRenderer>();
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            var mouthVeil = veil.AddComponent<MouthVeil>();
+            mouthVeil.travelRoot = travel;
+            mouthVeil.openFrom = length * .5f + 2;   // trunk 2 from the end
+            mouthVeil.openAt = length * .5f;         // trunk at the end
         }
 
         /// <summary>Course-space point in a route's frame: distance along, sideways (right +), height.</summary>
@@ -886,15 +1035,6 @@ namespace ABA.Circus.EditorTools
                 Strut(t, top + Vector3.up * .05f, Wall(s + R(-.6f, .6f), side > 0 ? R(35, 55) : R(125, 145), 4.3f), R(.05f, .09f), m.root);
             }
 
-            // Cobwebs in the upper corners.
-            for (float s = s0 + 5; s < s1 - 4; s += R(5, 8))
-            {
-                int side = random.NextDouble() < .5 ? -1 : 1;
-                Vector3 hub = Along(route, s, side * 3.1f, center + 2.4f);
-                Vector3 inward = (Along(route, s, 0, center) - hub).normalized + Vector3.down * .3f;
-                Cobweb(t, hub, inward, R(1f, 1.6f), m.web);
-            }
-
             // Junk along the floor edges.
             for (float s = s0 + 5; s < s1 - 5; s += R(1.8f, 3.2f))
             {
@@ -937,14 +1077,15 @@ namespace ABA.Circus.EditorTools
                 }
             }
 
-            // Dim, sickly lights that flicker.
+            // Dim, cold lights that flicker and stutter, and a cold glimmer from the far end.
             for (float s = s0 + 4; s < s1 - 2; s += 9)
             {
-                var light = PointLight("Sickly Light", t, Along(route, s, R(-1.5f, 1.5f), center + 2.6f), new Color(.72f, .82f, .32f), 8, 9);
+                var light = PointLight("Cold Light", t, Along(route, s, R(-1.5f, 1.5f), center + 2.6f), new Color(.55f, .58f, .68f), 5, 8);
                 var flicker = light.gameObject.AddComponent<FlickerLight>();
-                flicker.amount = .35f;
-                flicker.speed = R(2f, 4f);
+                flicker.amount = .55f;
+                flicker.speed = R(3f, 6f);
             }
+            PointLight("Far End Glimmer", t, Along(route, s1 - 4, 0, center + 1), new Color(.45f, .58f, 1f), 6, 10);
         }
 
         static void Cobweb(Transform parent, Vector3 hub, Vector3 direction, float size, Material web)
@@ -969,48 +1110,70 @@ namespace ABA.Circus.EditorTools
         // ------------------------------------------------------------------ End of the World (stage 3)
 
         /// <summary>
-        /// White paper and pencil: bare trees, a pencilled path from the pretty tunnel to the
-        /// connector, grass tufts and pebbles. Fully drawn near the middle, fading and breaking up
-        /// further out until there's only white. Returns the trees the elephant has to walk around.
+        /// White paper and pencil: wire trees, paper scraps, floor tiles and a pencilled path from the
+        /// pretty tunnel's mouth to the connector's, far apart. Complete where the path starts, coming
+        /// apart along it (and flaking away round the elephant: SketchDissolve) until only white is
+        /// left at its end. The paper walls are pure white and the drawing fades out before reaching
+        /// them, so the world has no visible edge; the tunnel mouths are round holes in the white.
+        /// Returns the trees the elephant has to walk around.
         /// </summary>
-        static List<Vector3> BuildEndOfWorld(Transform course, Transform travel, float floor, float width, float length, Materials m)
+        static List<Vector3> BuildEndOfWorld(Transform course, Transform travel, float floor, float width, float length, DreamTunnel pretty, Materials m)
         {
             var t = new GameObject("End of the World").transform;
             t.SetParent(course, false);
+            // Round mouths: smaller than the felt tube, so the felt (and its drift) always fills them.
+            float hole = pretty.radius * .8f, holeY = pretty.centerHeight;
 
             // Paper ground, and the two paper walls that hold the tunnel mouths. Everything else is white fog.
             Rect world = WorldRect;
             Prop("Paper Ground", PrimitiveType.Cube, t, new Vector3(world.center.x, floor - .5f, world.center.y), new Vector3(world.width, 1, world.height), m.paperGround);
-            PaperWall(t, "Paper Wall (pretty tunnel mouth)", true, AreaEdgeZ, -1, VoidWestX, -AreaInnerX + FacadeDepth, -BranchX, floor, m.paperWall);
-            PaperWall(t, "Paper Wall (connector mouth)", false, -AreaInnerX, 1, AreaEdgeZ - FacadeDepth, VoidNorthZ + FacadeDepth, ConnectorZ, floor, m.paperWall);
+            RoundHoleWall(t, "Paper Wall (pretty tunnel mouth)", true, AreaEdgeZ, -1, VoidWestX, -AreaInnerX + FacadeDepth, -BranchX, holeY, hole, floor, m.paperWall);
+            // From inside the pretty tunnel its end is plain white: a paper disc in the hole that only
+            // opens (from the middle) as the elephant gets close. It's as wide as the felt's own opening,
+            // not just the hole: the paper wall is culled from the tunnel side, so a smaller disc leaves
+            // a sliver of the world showing between it and the felt.
+            var veil = Prop("Mouth Veil (pretty tunnel)", PrimitiveType.Quad, t, new Vector3(-BranchX, holeY, AreaEdgeZ - .03f),
+                Vector3.one * (pretty.radius * 1.06f + pretty.drift + .3f) * 2, m.veil);
+            var veilRenderer = veil.GetComponent<MeshRenderer>();
+            veilRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            veilRenderer.receiveShadows = false;
+            var mouthVeil = veil.AddComponent<MouthVeil>();
+            mouthVeil.travelRoot = travel;
+            mouthVeil.openFrom = length * .5f + 8;
+            mouthVeil.openAt = length * .5f + 1.5f;
+            RoundHoleWall(t, "Paper Wall (connector mouth)", false, -AreaInnerX, 1, AreaEdgeZ - FacadeDepth, VoidNorthZ + FacadeDepth, ConnectorWorldZ, holeY, hole, floor, m.paperWall);
             // Far walls and a ceiling close the box, so it's white whatever the camera background is
             // (looking out of the pretty tunnel, for instance). The fog hides them.
-            PaperWall(t, "Paper Wall (west)", false, VoidWestX, -1, AreaEdgeZ - FacadeDepth, VoidNorthZ + FacadeDepth, float.NaN, floor, m.paperWall);
-            PaperWall(t, "Paper Wall (north)", true, VoidNorthZ, 1, VoidWestX - FacadeDepth, -AreaInnerX + FacadeDepth, float.NaN, floor, m.paperWall);
-            Prop("Paper Sky", PrimitiveType.Cube, t, new Vector3(world.center.x, floor + PaperHeight + .5f, world.center.y), new Vector3(world.width + 4, 1, world.height + 4), m.paperWall);
+            PaperSheet(t, "Paper Wall (west)", false, VoidWestX, -1, AreaEdgeZ - FacadeDepth, VoidNorthZ + FacadeDepth, floor, m.paperWall);
+            PaperSheet(t, "Paper Wall (north)", true, VoidNorthZ, 1, VoidWestX - FacadeDepth, -AreaInnerX + FacadeDepth, floor, m.paperWall);
+            Prop("Paper Sky", PrimitiveType.Quad, t, new Vector3(world.center.x, floor + PaperHeight, world.center.y), new Vector3(world.width + 4, world.height + 4, 1), m.paperWall, new Vector3(-90, 0, 0));
 
             var drawing = new GameObject("Pencil Drawing");
             drawing.transform.SetParent(t, false);
             drawing.AddComponent<MeshFilter>();
             var renderer = drawing.AddComponent<MeshRenderer>();
-            renderer.sharedMaterials = new[] { m.sketchFill, m.sketchInk, m.sketchMarks };
+            renderer.sharedMaterials = new[] { m.sketchFill, m.sketchInk, m.sketchMarks, m.paperScraps, m.paperTiles };
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             var sketch = drawing.AddComponent<SketchWorld>();
             sketch.floor = floor;
-            sketch.heart = WorldHeart;
-            sketch.fadeStart = 14;
-            sketch.fadeEnd = 52;
             sketch.path = WorldPath().ToArray();
+            sketch.completeUntil = .12f;
+            sketch.goneAt = .9f;
+            sketch.reachStart = 40;
+            sketch.reachEnd = 10;
+            sketch.edgeFade = 11;
             sketch.pathHalfWidth = Mathf.Max(2.2f, width * .5f + .9f);
             sketch.scatterArea = Rect.MinMaxRect(VoidWestX, AreaEdgeZ + .5f, -AreaInnerX - .5f, VoidNorthZ);
             sketch.tufts = 1100;
-            sketch.pebbles = 110;
-            sketch.lightFrom = new Vector2(-.5f, -.45f);
+            sketch.pebbles = 180;
+            sketch.edgeScraps = 18000;
+            sketch.edgeClumps = 110;
             sketch.doorways = new[]
             {
-                new SketchWorld.Doorway { center = new Vector2(-BranchX, AreaEdgeZ), inward = Vector2.up, width = doorWidth, height = doorHeight },
-                new SketchWorld.Doorway { center = new Vector2(-AreaInnerX, ConnectorZ), inward = Vector2.left, width = doorWidth, height = doorHeight },
+                new SketchWorld.Doorway { center = new Vector2(-BranchX, AreaEdgeZ), inward = Vector2.up, radius = hole, centerHeight = holeY - floor },
+                new SketchWorld.Doorway { center = new Vector2(-AreaInnerX, ConnectorWorldZ), inward = Vector2.left, radius = hole, centerHeight = holeY - floor },
             };
+            sketch.PrepareField();
 
             // Trees: none on the path or in front of the doors; the few the elephant can reach become obstacles.
             var random = new Random(21);
@@ -1020,60 +1183,80 @@ namespace ABA.Circus.EditorTools
             var obstacles = new List<Vector3>();
             float body = Mathf.Max(width, length) * .5f * .8f + .3f;
             int reachable = 0;
-            for (int attempt = 0; attempt < 6000 && trees.Count < 70; attempt++)
+            for (int attempt = 0; attempt < 80000 && trees.Count < 630; attempt++)
             {
                 Vector2 p = new Vector2(R(VoidWestX + 4, -AreaInnerX - 3), R(AreaEdgeZ + 4, VoidNorthZ - 4));
                 float drawn = Mathf.Clamp01(sketch.Drawn(p) + R(-.08f, .08f));
                 if (drawn < .05f) continue;
-                bool inReach = p.x > -AreaOuterX - 1 && p.y < AreaFarZ + 1;
+                bool inReach = p.x > WorldWestX - 1 && p.y < WorldNorthZ + 1;
                 if (DistanceToLine(path, p) < (inReach ? 7.5f : 5.5f)) continue;
-                if (Vector2.Distance(p, new Vector2(-BranchX, AreaEdgeZ)) < 9 || Vector2.Distance(p, new Vector2(-AreaInnerX, ConnectorZ)) < 9) continue;
-                float spacing = Mathf.Lerp(8, 5, drawn);
+                if (Vector2.Distance(p, new Vector2(-BranchX, AreaEdgeZ)) < 9 || Vector2.Distance(p, new Vector2(-AreaInnerX, ConnectorWorldZ)) < 9) continue;
+                float spacing = Mathf.Lerp(12, 7.5f, drawn);
                 if (trees.Exists(o => Vector2.Distance(o.position, p) < spacing)) continue;
-                if (inReach && reachable >= 7) continue;
-                float h = R(7.5f, 11.5f);
+                if (inReach && reachable >= 135) continue;
+                float h = R(15, 28);
                 trees.Add(new SketchWorld.Tree { position = p, height = h, drawn = drawn, seed = random.Next() });
                 if (inReach)
                 {
                     reachable++;
-                    obstacles.Add(new Vector3(p.x, p.y, h * .045f * 1.5f + body));
+                    obstacles.Add(new Vector3(p.x, p.y, Mathf.Max(.08f, h * .008f) * 1.7f + body + .2f));   // trunk with its root flare
                 }
             }
             sketch.trees = trees.ToArray();
             sketch.Rebuild();
 
-            // A pencil-hatched shadow under the elephant, so it stands on the paper.
-            var shadowObject = new GameObject("Elephant Pencil Shadow");
-            shadowObject.transform.SetParent(t, false);
-            shadowObject.AddComponent<MeshFilter>();
-            var shadowRenderer = shadowObject.AddComponent<MeshRenderer>();
-            shadowRenderer.sharedMaterial = m.sketchShadow;
-            shadowRenderer.shadowCastingMode = ShadowCastingMode.Off;
-            var shadow = shadowObject.AddComponent<SketchShadow>();
-            shadow.target = travel;
-            shadow.area = world;
-            shadow.floor = floor;
-            shadow.halfSize = new Vector2(width * .55f, length * .5f);
-            shadowObject.SetActive(false);   // rebuild the mesh with the settings above
-            shadowObject.SetActive(true);
+            // Flakes peeling off where it comes apart, more and more along the path.
+            var flakes = new GameObject("Dissolving Flakes");
+            flakes.transform.SetParent(t, false);
+            var particles = flakes.AddComponent<ParticleSystem>();
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = particles.main;
+            main.playOnAwake = false;
+            var emission = particles.emission;
+            emission.enabled = false;
+            var shape = particles.shape;
+            shape.enabled = false;
+            var flakeRenderer = flakes.GetComponent<ParticleSystemRenderer>();
+            flakeRenderer.sharedMaterial = m.flake;
+            flakeRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            var dissolve = flakes.AddComponent<SketchDissolve>();
+            dissolve.world = sketch;
+            dissolve.travelRoot = travel;
+            dissolve.flakeMaterial = m.flake;
+            dissolve.area = Rect.MinMaxRect(WorldWestX - 2, AreaEdgeZ - 2, -AreaInnerX + 2, WorldNorthZ + 2);
 
             // Soft white light from high above; the white ambient light (CircusAtmosphere) does the rest.
-            PointLight("White Light", t, new Vector3(WorldHeart.x - 4, floor + 20, WorldHeart.y + 2), Color.white, 450, 60);
-            Debug.Log($"ABA_CIRCUS_WORLD {trees.Count} trees, {reachable} within reach");
+            PointLight("White Light", t, new Vector3(-66, floor + 50, 152), Color.white, 2800, 210);
+            Debug.Log($"ABA_CIRCUS_WORLD {trees.Count} trees, {reachable} within reach, {sketch.dissolvePoints.Count} flake sources, " +
+                      $"round mouths r {hole:F2} at {holeY - floor:F2} above the floor");
             return obstacles;
         }
 
-        /// <summary>The pencilled path from the pretty tunnel's mouth to the connector door.</summary>
+        /// <summary>
+        /// The pencilled path: from the pretty tunnel's mouth north-west through the complete part of
+        /// the world, round the far west where it's coming apart, and back east to the connector's
+        /// mouth, where nothing is left.
+        /// </summary>
         static List<Vector2> WorldPath()
         {
-            Vector2 p0 = new Vector2(-BranchX, AreaEdgeZ - .5f), p1 = new Vector2(-BranchX, AreaEdgeZ + 11),
-                    p2 = new Vector2(-AreaInnerX - 10, ConnectorZ), p3 = new Vector2(-AreaInnerX + .5f, ConnectorZ);
-            var points = new List<Vector2>();
-            for (int i = 0; i <= 40; i++)
+            var through = new[]
             {
-                float t = i / 40f, u = 1 - t;
-                points.Add(u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3);
+                new Vector2(-BranchX, AreaEdgeZ - .5f), new Vector2(-BranchX, 101), new Vector2(-40, 116), new Vector2(-58, 128),
+                new Vector2(-84, 134), new Vector2(-106, 148), new Vector2(-116, 170), new Vector2(-106, 192), new Vector2(-82, 202),
+                new Vector2(-58, 197), new Vector2(-38, 186), new Vector2(-24, ConnectorWorldZ + .5f), new Vector2(-AreaInnerX + .5f, ConnectorWorldZ),
+            };
+            var points = new List<Vector2>();
+            for (int i = 0; i < through.Length - 1; i++)
+            {
+                Vector2 a = through[Mathf.Max(0, i - 1)], b = through[i], c = through[i + 1], d = through[Mathf.Min(through.Length - 1, i + 2)];
+                int steps = Mathf.Max(2, Mathf.CeilToInt(Vector2.Distance(b, c) / 1.2f));
+                for (int k = 0; k < steps; k++)
+                {
+                    float t = k / (float)steps;   // Catmull-Rom
+                    points.Add(.5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t));
+                }
             }
+            points.Add(through[^1]);
             return points;
         }
 
@@ -1090,59 +1273,1113 @@ namespace ABA.Circus.EditorTools
         }
 
         /// <summary>
-        /// A tall wall with a doorway. Its area-side face is on <paramref name="line"/> (z if alongX,
-        /// else x); it's thick toward <paramref name="outward"/> (+1 or -1). Runs from..to along the
-        /// other axis, with the doorway centred on <paramref name="door"/>.
+        /// A tall sheet of paper facing into the area. Its face is on <paramref name="line"/> (z if
+        /// alongX, else x); <paramref name="outward"/> (+1 or -1) points away from the area; it runs
+        /// from..to along the other axis. One-sided, so from outside (the garden, say) it can't be seen.
         /// </summary>
-        static void PaperWall(Transform parent, string name, bool alongX, float line, float outward, float from, float to, float door, float floor, Material material)
+        static void PaperSheet(Transform parent, string name, bool alongX, float line, float outward, float from, float to, float floor, Material material)
         {
-            const float height = PaperHeight;
-            float hw = doorWidth * .5f, c = line + outward * FacadeDepth * .5f;
-            void Piece(float a, float b, float y0, float y1)
+            Vector3 away = alongX ? new Vector3(0, 0, outward) : new Vector3(outward, 0, 0);
+            float y0 = floor - 1, y1 = floor + PaperHeight;
+            Vector3 centre = alongX ? new Vector3((from + to) * .5f, (y0 + y1) * .5f, line) : new Vector3(line, (y0 + y1) * .5f, (from + to) * .5f);
+            Prop(name, PrimitiveType.Quad, parent, centre, new Vector3(to - from, y1 - y0, 1), material, Quaternion.LookRotation(away).eulerAngles);
+        }
+
+        /// <summary>
+        /// A paper sheet (see <see cref="PaperSheet"/>) with a round hole for a tunnel mouth, centred
+        /// on <paramref name="door"/> along the wall and <paramref name="centreY"/> up; the floor cuts
+        /// off its bottom. A short paper sleeve lines the hole back into the felt, with a flat floor.
+        /// </summary>
+        static void RoundHoleWall(Transform parent, string name, bool alongX, float line, float outward, float from, float to, float door,
+            float centreY, float radius, float floor, Material material)
+        {
+            float bottom = floor - 1, top = floor + PaperHeight, square = radius + 1;
+            Vector3 away = alongX ? new Vector3(0, 0, outward) : new Vector3(outward, 0, 0);
+            Vector3 At(float along, float y, float depth = 0) =>
+                alongX ? new Vector3(along, y, line + outward * depth) : new Vector3(line + outward * depth, y, along);
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            // Front faces toward `facing`.
+            void Triangle(int a, int b, int c, Vector3 facing)
             {
-                if (b - a < .01f) return;
-                float mid = (a + b) * .5f, len = b - a, y = (y0 + y1) * .5f;
-                Prop(name, PrimitiveType.Cube, parent,
-                    alongX ? new Vector3(mid, y, c) : new Vector3(c, y, mid),
-                    alongX ? new Vector3(len, y1 - y0, FacadeDepth) : new Vector3(FacadeDepth, y1 - y0, len), material);
+                bool faces = Vector3.Dot(Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]), facing) >= 0;
+                triangles.Add(a);
+                triangles.Add(faces ? b : c);
+                triangles.Add(faces ? c : b);
             }
-            if (float.IsNaN(door)) { Piece(from, to, floor - 1, floor + height); return; }
-            Piece(from, door - hw, floor - 1, floor + height);
-            Piece(door + hw, to, floor - 1, floor + height);
-            Piece(door - hw, door + hw, floor + doorHeight, floor + height);
+            void Rectangle(float a0, float a1, float y0, float y1)
+            {
+                if (a1 - a0 < .01f || y1 - y0 < .01f) return;
+                int s = vertices.Count;
+                vertices.Add(At(a0, y0)); vertices.Add(At(a1, y0)); vertices.Add(At(a0, y1)); vertices.Add(At(a1, y1));
+                Triangle(s, s + 1, s + 2, -away);
+                Triangle(s + 1, s + 3, s + 2, -away);
+            }
+            Rectangle(from, door - square, bottom, top);
+            Rectangle(door + square, to, bottom, top);
+            Rectangle(door - square, door + square, centreY + square, top);
+            Rectangle(door - square, door + square, bottom, centreY - square);
+            // The square round the hole: from the circle out to the square's edge.
+            const int segments = 64;
+            int ring = vertices.Count;
+            for (int i = 0; i <= segments; i++)
+            {
+                float a = i / (float)segments * Mathf.PI * 2;
+                Vector2 d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                Vector2 edge = d * square / Mathf.Max(Mathf.Abs(d.x), Mathf.Abs(d.y));
+                vertices.Add(At(door + d.x * radius, centreY + d.y * radius));
+                vertices.Add(At(door + edge.x, centreY + edge.y));
+            }
+            for (int i = 0; i < segments; i++)
+            {
+                int a = ring + i * 2;
+                Triangle(a, a + 1, a + 2, -away);
+                Triangle(a + 1, a + 3, a + 2, -away);
+            }
+            // The sleeve, facing its axis. Below the floor it's flattened into a floor.
+            int sleeve = vertices.Count;
+            for (int i = 0; i <= segments; i++)
+            {
+                float a = i / (float)segments * Mathf.PI * 2;
+                float y = Mathf.Max(floor + .01f, centreY + Mathf.Sin(a) * radius);
+                vertices.Add(At(door + Mathf.Cos(a) * radius, y, -.02f));
+                vertices.Add(At(door + Mathf.Cos(a) * radius, y, SleeveDepth));
+            }
+            for (int i = 0; i < segments; i++)
+            {
+                int a = sleeve + i * 2;
+                Vector3 mid = (vertices[a] + vertices[a + 3]) * .5f;
+                Vector3 axis = At(door, Mathf.Max(floor + .5f, centreY), SleeveDepth * .5f);
+                Triangle(a, a + 1, a + 2, axis - mid);
+                Triangle(a + 1, a + 3, a + 2, axis - mid);
+            }
+
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(vertices);
+            var white = new Color[vertices.Count];
+            for (int i = 0; i < white.Length; i++) white[i] = Color.white;
+            mesh.colors = white;
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            var filter = MeshObject(name, parent, material, false);
+            filter.sharedMesh = mesh;
+            filter.GetComponent<MeshRenderer>().receiveShadows = false;
         }
 
-        // ------------------------------------------------------------------ garden (placeholder until stage 4)
+        // ------------------------------------------------------------------ the night garden (stage 4)
 
-        static void BuildGarden(Transform course, float floor, Materials m)
-        {
-            // A dark green pad. Nasty tunnel arrives from the south, connector arrives from the west.
-            Area(course, "Garden (placeholder)", AreaInnerX, AreaOuterX, floor, m.placeholderGreen, new Color(.55f, .65f, 1f));
-            Facade(course, "Garden Door (from the nasty tunnel)", new Vector2(BranchX, AreaEdgeZ), 0, floor, m.placeholderGreen);
-            Facade(course, "Garden Door (from the connector)", new Vector2(AreaInnerX, ConnectorZ), 90, floor, m.placeholderGreen);
-        }
+        // Seen from straight above (course +Z at the top), the garden draws an elephant's face:
+        // a hedged head with a glowing border, ears of glowing blue flowers (pink inside), lotus-pond
+        // eyes ringed by pumpkin lanterns, white flower tusks, and a lamp-lit gravel trunk that curls
+        // down to the nasty tunnel's door (the trunk's tip) through a wisteria pergola and over an
+        // iron bridge. A domed glasshouse is its forehead. Round it: a fountain plaza, meadows of
+        // glowing flowers, ferns, topiaries, red-blossom trees, a moon garden and a dark treeline.
+        const float GardenEastX = 88, GardenNorthZ = 172;
+        // The face follows a cartoon elephant-face drawing: a round head, small low eyes, rounded
+        // ear flaps behind the head, thick tusks over the head's lower edge, and a trunk that hangs
+        // down and curls to the left.
+        static readonly Vector2 HeadCenter = new Vector2(51.4f, 140), HeadRadii = new Vector2(16.5f, 16.5f);
+        static readonly Vector2 EyeLeft = new Vector2(45.2f, 138.8f), EyeRight = new Vector2(57.6f, 138.8f);
+        const float EyeRadius = 1.9f;
+        // The trunk's silhouette, from its right edge at the head, clockwise round the curl, to its
+        // left edge at the head. The trunk path runs up its middle.
+        static readonly Vector2[] TrunkOutline = { new(58.2f, 125.5f), new(58f, 124f), new(57.7f, 122.5f), new(56.8f, 121f), new(56f, 119.5f), new(55f, 118.2f), new(53.5f, 116.7f),
+                                                   new(51.2f, 115.2f), new(47.6f, 113.9f), new(44f, 113.6f), new(40.5f, 113.9f), new(36.5f, 115.2f), new(34.1f, 116.7f), new(33.2f, 118.2f),
+                                                   new(34.1f, 119.7f), new(37f, 119.6f), new(40.7f, 119.6f), new(43.3f, 120.4f), new(44.5f, 121f), new(45.1f, 122.5f), new(45.6f, 124f), new(45.8f, 125.3f) };
+        // The left tusk's centre line and full width at each point, from its base inside the head to
+        // its tip; mirrored for the right.
+        static readonly Vector3[] TuskLeft = { new(45.1f, 129.9f, 5f), new(43f, 129.1f, 7.1f), new(41.5f, 128.1f, 6.6f), new(40f, 126.8f, 4.8f), new(38.7f, 126.1f, 4f),
+                                               new(37.2f, 125.6f, 3.1f), new(35.7f, 125.4f, 2.5f), new(34.4f, 125.5f, 1.5f), new(33.6f, 125.6f, .3f) };
+        static readonly Vector2 GlasshouseCenter = new Vector2(51.4f, 150.6f);
+        const float GlasshouseRadius = 3.9f;
+        static readonly Vector2 PlazaCenter = new Vector2(69, 107.5f);
+        const float StreamZ = 100, TallHedge = 9, LowHedge = 4.5f, BoundaryThickness = 1.6f;
+        static readonly Vector2 RevealTrigger = new Vector2(51.4f, 140.5f);
+        static readonly Color GardenSky = new Color(.012f, .018f, .05f);
+        static Rect GardenRect => Rect.MinMaxRect(AreaInnerX, AreaEdgeZ, GardenEastX, GardenNorthZ);
 
-        static void Area(Transform course, string name, float x0, float x1, float floor, Material ground, Color light)
+        static GardenFlora.Species Sp(GardenFlora.Kind kind, Color color, float glow, float weight = 1, float size = 1) =>
+            new GardenFlora.Species { kind = kind, color = color, glow = glow, weight = weight, size = size };
+
+        /// <summary>Builds the garden. Adds what the elephant can't walk through to the lists.</summary>
+        static void BuildGarden(Transform course, float floor, float width, float connectorRoof, Materials m, List<Vector3> obstacles, List<CircusPath.Wall> walls)
         {
-            var t = new GameObject(name).transform;
+            var t = new GameObject("Garden").transform;
             t.SetParent(course, false);
-            Prop("Ground", PrimitiveType.Cube, t, new Vector3((x0 + x1) * .5f, floor - .5f, (AreaEdgeZ + AreaFarZ) * .5f), new Vector3(x1 - x0, 1, AreaFarZ - AreaEdgeZ), ground);
-            float cx = (x0 + x1) * .5f;
-            PointLight("Placeholder Light", t, new Vector3(cx, floor + 12, AreaEdgeZ + 9), light, 160, 30);
-            PointLight("Placeholder Light", t, new Vector3(cx, floor + 12, AreaFarZ - 9), light, 160, 30);
+            var random = new Random(31);
+            float R(float a, float b) => a + (float)random.NextDouble() * (b - a);
+            float body = width * .5f;   // the elephant's half-width
+
+            var g = new GameObject("Garden Hedges, Paths and Things");
+            g.transform.SetParent(t, false);
+            g.AddComponent<MeshFilter>();
+            var renderer = g.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = new[] { m.hedge, m.gravel, m.water, m.foliage, m.blueFlower, m.whiteFlower, m.pumpkin, m.bark, m.blossom, m.glow, m.moon,
+                                               m.iron, m.lamp, m.stone, m.glassPink, m.glassBlue, m.ornament };
+            var garden = g.AddComponent<GardenMeshes>();
+            garden.floor = floor;
+
+            var f = new GameObject("Garden Flowers");
+            f.transform.SetParent(t, false);
+            f.AddComponent<MeshFilter>();
+            var floraRenderer = f.AddComponent<MeshRenderer>();
+            floraRenderer.sharedMaterial = m.plant;
+            floraRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            var flora = f.AddComponent<GardenFlora>();
+            flora.floor = floor;
+            flora.bounds = Rect.MinMaxRect(AreaInnerX + .9f, AreaEdgeZ + .9f, GardenEastX - .9f, GardenNorthZ - .9f);
+
+            var hedges = new List<GardenMeshes.Hedge>();
+            var pumpkins = new List<GardenMeshes.Pumpkin>();
+            var pools = new List<GardenMeshes.LightPool>();
+            var paths = new List<GardenMeshes.Strip>();
+            var ponds = new List<Vector3>();
+            var topiaries = new List<GardenMeshes.Topiary>();
+            var lampPosts = new List<GardenMeshes.LampPost>();
+            var arches = new List<GardenMeshes.Arch>();
+            var trees = new List<GardenMeshes.BlossomTree>();
+            var patches = new List<GardenFlora.Patch>();
+            var strands = new List<GardenFlora.Strand>();
+            var clear = new List<GardenFlora.Clear>();
+            Color lantern = new Color(1f, .42f, .08f), warm = new Color(1f, .6f, .25f);
+            int lightCount = 0;
+
+            void AddHedge(Vector2[] points, float height, float thickness, float baseHeight = 0, bool blocks = true, bool closed = false)
+            {
+                hedges.Add(new GardenMeshes.Hedge { points = points, height = height, thickness = thickness, baseHeight = baseHeight, closed = closed });
+                if (!blocks) return;
+                AddWalls(walls, points, thickness * .5f + body + .25f);
+                if (closed) walls.Add(new CircusPath.Wall { a = points[points.Length - 1], b = points[0], radius = thickness * .5f + body + .25f });
+            }
+            void Pumpkin(Vector2 at, float size, Vector2 facing, bool solid = true, float glow = .3f)
+            {
+                pumpkins.Add(new GardenMeshes.Pumpkin { position = Flat(at, floor), size = size, facing = facing });
+                pools.Add(new GardenMeshes.LightPool { position = at, radius = size * 3.4f, color = lantern * glow });
+                if (solid) obstacles.Add(new Vector3(at.x, at.y, size + body));
+            }
+            // A Victorian lamp post with a pool of light; every other one has a real light.
+            Vector3 Lamp(Vector2 at, float height = 3.2f, bool light = true)
+            {
+                lampPosts.Add(new GardenMeshes.LampPost { position = at, height = height });
+                pools.Add(new GardenMeshes.LightPool { position = at, radius = 3.2f, color = warm * .2f });
+                obstacles.Add(new Vector3(at.x, at.y, .22f + body));
+                if (light) { PointLight("Lamp Post Light", t, Flat(at, floor + height - .25f), new Color(1f, .72f, .42f), 6, 9); lightCount++; }
+                return Flat(at, floor + height - .62f);   // where a string of lights hangs from
+            }
+            void Tree(Vector2 at, float height)
+            {
+                trees.Add(new GardenMeshes.BlossomTree { position = at, height = height, seed = random.Next() });
+                obstacles.Add(new Vector3(at.x, at.y, height * .085f + body + .2f));
+                pools.Add(new GardenMeshes.LightPool { position = at, radius = height * .45f, color = new Color(1f, .25f, .3f) * .06f });
+            }
+            void Topiary(Vector2 at, GardenMeshes.TopiaryShape shape, float height, bool urn)
+            {
+                topiaries.Add(new GardenMeshes.Topiary { position = at, shape = shape, height = height, urn = urn });
+                obstacles.Add(new Vector3(at.x, at.y, (urn ? .55f : height * .2f) + body));
+            }
+            void Path(Vector2[] points, float w0, float w1)
+            {
+                paths.Add(new GardenMeshes.Strip { points = points, width = w0, endWidth = w1 });
+                clear.Add(new GardenFlora.Clear { line = points, halfWidth = Mathf.Max(w0, w1) * .5f + .25f });
+            }
+
+            // ---- ground, boundary hedges, the thicket and the backdrop
+
+            // Lawn, inside the garden and on past the north and east hedges, under the treeline.
+            Prop("Lawn", PrimitiveType.Cube, t, new Vector3((AreaInnerX - .8f + 112) * .5f, floor - .5f, (AreaEdgeZ - .8f + 200) * .5f),
+                 new Vector3(112 - AreaInnerX + .8f, 1, 200 - AreaEdgeZ + .8f), m.lawn);
+            m.lawn.SetTextureScale("_BaseMap", new Vector2((112 - AreaInnerX) / 3.5f, (200 - AreaEdgeZ) / 3.5f));
+
+            // Tall south and west hedges hide the tunnels and frame the doorways; lower north and east ones.
+            float hw = doorWidth * .5f, half = BoundaryThickness * .5f;
+            float south = AreaEdgeZ - half, west = AreaInnerX - half, north = GardenNorthZ + half, east = GardenEastX + half;
+            // The two tunnels come in through round holes in the hedge, the size of their round felt
+            // mouths, so from inside a tunnel there's no flat wall or square doorway, only the garden.
+            // Over and beside each hole the hedge is built in thin upright slices that follow the circle.
+            void RoundDoor(Vector2 centre, Vector2 along, float radius, float centreHeight)
+            {
+                float cy = centreHeight - floor;
+                int slices = Mathf.CeilToInt(radius * 2 / .18f);
+                float w = radius * 2 / slices;
+                for (int i = 0; i < slices; i++)
+                {
+                    float x0 = -radius + i * w, x1 = x0 + w;
+                    float near = x0 < 0 && x1 > 0 ? 0 : Mathf.Min(Mathf.Abs(x0), Mathf.Abs(x1));
+                    float rise = Mathf.Sqrt(Mathf.Max(0, radius * radius - near * near));
+                    Vector2[] slice = { centre + along * (x0 - .03f), centre + along * (x1 + .03f) };
+                    float above = cy + rise;
+                    if (above < TallHedge - .2f) AddHedge(slice, TallHedge - above, BoundaryThickness, above, false);
+                    float below = cy - rise;
+                    if (below > .15f) AddHedge(slice, below, BoundaryThickness, 0, false);
+                }
+                // An iron hoop just inside the hole, with little curls hanging from its top half.
+                Vector3 n = Flat(Vector2.Perpendicular(along), 0), side = Flat(along, 0);
+                Vector3 origin = Flat(centre, floor) + n * (half + .1f);
+                float hoop = radius - .2f;
+                Vector3 previous = default;
+                for (int i = 0; i <= 32; i++)
+                {
+                    float a = i / 32f * Mathf.PI * 2;
+                    Vector3 p = origin + side * Mathf.Cos(a) * hoop + Vector3.up * (cy + Mathf.Sin(a) * hoop);
+                    if (i > 0 && p.y > floor && previous.y > floor) Strut(t, previous, p, .07f, m.iron);
+                    if (i % 4 == 2 && Mathf.Sin(a) > .3f) Strut(t, p, p + Vector3.down * .4f - side * Mathf.Cos(a) * .15f, .03f, m.iron);
+                    previous = p;
+                }
+            }
+            // (The connector's hole is a little tighter than its backdrop gap at the End of the World,
+            // so its felt, which drifts off-centre, never leaves a gap to see through.)
+            float nastyHole = nastyMouthHalfWidth, connectorHole = connectorMouthHalfWidth - connectorDrift * .5f;
+            AddHedge(Line(new Vector2(west - half, south), new Vector2(BranchX - nastyHole, south)), TallHedge, BoundaryThickness, 0, false);
+            AddHedge(Line(new Vector2(BranchX + nastyHole, south), new Vector2(east + half, south)), TallHedge, BoundaryThickness, 0, false);
+            RoundDoor(new Vector2(BranchX, south), Vector2.right, nastyHole, nastyMouthCentre);
+            AddHedge(Line(new Vector2(west, south), new Vector2(west, ConnectorZ - connectorHole)), TallHedge, BoundaryThickness, 0, false);
+            AddHedge(Line(new Vector2(west, ConnectorZ + connectorHole), new Vector2(west, north + half)), TallHedge, BoundaryThickness, 0, false);
+            RoundDoor(new Vector2(west, ConnectorZ), Vector2.up, connectorHole, connectorMouthCentre);
+            AddHedge(Line(new Vector2(west, north), new Vector2(east + half, north)), LowHedge, BoundaryThickness, 0, false);
+            AddHedge(Line(new Vector2(east, south), new Vector2(east, north)), LowHedge, BoundaryThickness, 0, false);
+            // Beyond the west hedge, a deep thicket over the connector tunnel, so that from the
+            // overhead reveal the face is framed by hedge and not by the tunnel's outside. Its crown
+            // is far enough back that, from inside the garden, the west hedge hides it. It starts just
+            // above the tunnel's roof (any lower and its sides would cut across the inside of the
+            // tunnel). It reaches from the End of the World's wall to over the west hedge's crown, so
+            // there's no gap at either side to see the tunnel through.
+            float thicketWest = -AreaInnerX + FacadeDepth + .3f;
+            float thicketBase = connectorRoof + .15f, thicketTop = Mathf.Max(TallHedge + 1.5f, thicketBase + 1);
+            float thicketNorth = Mathf.Max(north + half, ConnectorWorldZ + 6);
+            AddHedge(Line(new Vector2((thicketWest + west) * .5f, south - half), new Vector2((thicketWest + west) * .5f, thicketNorth)),
+                     thicketTop - thicketBase, west - thicketWest, thicketBase, false);
+            // The End of the World's paper only faces into it, so from here you'd see straight into its
+            // white. A night-coloured backdrop on the outside of its east wall (open for the connector
+            // tunnel) keeps the garden's sky dark that way.
+            {
+                float x = -AreaInnerX + FacadeDepth + .15f, z0 = AreaEdgeZ - FacadeDepth, z1 = VoidNorthZ + FacadeDepth, top = floor + PaperHeight + 1;
+                void Backdrop(float a, float b, float y0, float y1) =>
+                    Prop("Night Backdrop", PrimitiveType.Cube, t, new Vector3(x, (y0 + y1) * .5f, (a + b) * .5f), new Vector3(.2f, y1 - y0, b - a), m.night);
+                Backdrop(z0, ConnectorWorldZ - connectorMouthHalfWidth, floor - 1, top);
+                Backdrop(ConnectorWorldZ + connectorMouthHalfWidth, z1, floor - 1, top);
+                Backdrop(ConnectorWorldZ - connectorMouthHalfWidth, ConnectorWorldZ + connectorMouthHalfWidth, connectorMouthTop, top);
+            }
+
+            // Scallops of fairy lights along the inside of the boundary hedges, just under their tops
+            // (skipping the doorways).
+            void HedgeLights(Vector2 a, Vector2 b, float height, Vector2 inward)
+            {
+                float length = Vector2.Distance(a, b);
+                int n = Mathf.Max(1, Mathf.RoundToInt(length / 3.4f));
+                var points = new List<Vector3>();
+                for (int i = 0; i <= n; i++)
+                {
+                    Vector2 p = Vector2.Lerp(a, b, i / (float)n) + inward * (half + .08f);
+                    bool door = Vector2.Distance(p, new Vector2(BranchX, AreaEdgeZ)) < nastyHole + .6f || Vector2.Distance(p, new Vector2(AreaInnerX, ConnectorZ)) < connectorHole + .6f;
+                    if (door)
+                    {
+                        if (points.Count > 1) strands.Add(new GardenFlora.Strand { points = points.ToArray(), sag = .14f, spacing = .26f, color = new Color(1f, .8f, .5f), color2 = new Color(1f, .6f, .85f), glow = 1 });
+                        points.Clear();
+                        continue;
+                    }
+                    points.Add(Flat(p, floor + height - .35f));
+                }
+                if (points.Count > 1) strands.Add(new GardenFlora.Strand { points = points.ToArray(), sag = .14f, spacing = .26f, color = new Color(1f, .8f, .5f), color2 = new Color(1f, .6f, .85f), glow = 1 });
+            }
+            HedgeLights(new Vector2(west, south), new Vector2(east, south), TallHedge, Vector2.up);
+            HedgeLights(new Vector2(west, south), new Vector2(west, north), TallHedge, Vector2.right);
+            HedgeLights(new Vector2(west, north), new Vector2(east, north), LowHedge, Vector2.down);
+            HedgeLights(new Vector2(east, south), new Vector2(east, north), LowHedge, Vector2.left);
+
+            // A fir treeline beyond the north and east hedges, dressed for Christmas (GardenMeshes.christmasTrees).
+            var conifers = new List<Vector3>();
+            for (float x = AreaInnerX + 1.5f; x < east + 18; x += R(3.2f, 4.6f))
+                for (int row = 0; row < 2; row++)
+                    conifers.Add(new Vector3(x + R(-1, 1), north + 3.5f + row * 5.5f + R(-1, 1), R(11, 19)));
+            for (float z = AreaEdgeZ - 6; z < north + 2; z += R(3.2f, 4.6f))
+                for (int row = 0; row < 2; row++)
+                    conifers.Add(new Vector3(east + 3.5f + row * 5.5f + R(-1, 1), z + R(-1, 1), R(11, 19)));
+            // Taller firs rising over the tall west hedge (north of where the connector tunnel turns
+            // in, which keeps to x < 3 up there) and over the south hedge, east of the tunnels, so
+            // the sky above those hedges isn't bare.
+            for (float z = 127; z < north + 2; z += R(3.6f, 5))
+                conifers.Add(new Vector3(west - 6 + R(-.4f, .4f), z, R(13, 16)));
+            for (float x = 40; x < east + 4; x += R(3.6f, 5))
+                conifers.Add(new Vector3(x, south - 6 + R(-.4f, .4f), R(13, 17)));
+
+            // Lawn everywhere: grass tufts, with tiny glowing star flowers scattered through.
+            patches.Add(new GardenFlora.Patch
+            {
+                name = "Lawn", density = 1.15f,
+                polygon = new[] { new Vector2(AreaInnerX, AreaEdgeZ), new Vector2(GardenEastX, AreaEdgeZ), new Vector2(GardenEastX, GardenNorthZ), new Vector2(AreaInnerX, GardenNorthZ) },
+                species = new[] { Sp(GardenFlora.Kind.Grass, default, 0, 30), Sp(GardenFlora.Kind.Sparkle, new Color(.75f, .9f, 1f), 1, .7f), Sp(GardenFlora.Kind.Sparkle, new Color(1f, .85f, .5f), 1, .4f) },
+            });
+
+            // ---- the trunk: from the nasty tunnel's door, through a wisteria pergola, over the bridge, up into the head
+
+            // Past the fork it heads north, turns in through the curled tip of the trunk, runs along
+            // the curl and then straight up the middle of the trunk into the head, so the path itself
+            // draws the trunk.
+            Vector2[] trunk = Smooth(new[] { new Vector2(BranchX, AreaEdgeZ - .6f), new Vector2(BranchX, 96.5f), new Vector2(30.2f, StreamZ), new Vector2(30.6f, 103.2f),
+                                             new Vector2(31.6f, 107), new Vector2(31.2f, 111), new Vector2(31.6f, 114.6f), new Vector2(33.6f, 117.1f),
+                                             new Vector2(37.2f, 117.4f), new Vector2(42, 117), new Vector2(46.4f, 116.9f), new Vector2(49.6f, 118),
+                                             new Vector2(51.1f, 120.2f), new Vector2(HeadCenter.x, 124.5f) }, 8);
+            const float tipWidth = 4, topWidth = 4.4f;
+            Path(trunk, tipWidth, topWidth);
+            float trunkLength = PolylineLength(trunk);
+            float PathHalf(float s) => Mathf.Lerp(tipWidth, topWidth, s / trunkLength) * .5f;
+            // The two paths that branch off the trunk: west to the connector's door, and east to the
+            // fountain plaza (both laid further down).
+            Vector2[] sidePath = Smooth(new[] { new Vector2(AreaInnerX - .6f, ConnectorZ), new Vector2(19, 111.8f), new Vector2(24, 110.8f), new Vector2(28.5f, 109), new Vector2(32.6f, 107) }, 6);
+            Vector2[] plazaPath = Smooth(new[] { new Vector2(30.8f, 104.4f), new Vector2(36, 105), new Vector2(44, 105.4f), new Vector2(52, 106), new Vector2(59, 106.9f), new Vector2(PlazaCenter.x - 4.4f, PlazaCenter.y) }, 6);
+            // Their mouths, where each one's centre line leaves the trunk's edge. The trunk's
+            // pumpkins, lamps and fairy lights leave a gap there, so the way in is open.
+            var mouths = new List<(Vector2 at, float half)>();
+            foreach (var (branch, branchHalf) in new[] { (sidePath, 1.8f), (plazaPath, 1.2f) })
+            {
+                bool fromStart = DistanceToPolyline(trunk, branch[0]) < DistanceToPolyline(trunk, branch[^1]);
+                for (int k = 0; k < branch.Length; k++)
+                {
+                    Vector2 q = branch[fromStart ? k : branch.Length - 1 - k];
+                    if (DistanceToPolyline(trunk, q) < 2.3f) continue;
+                    mouths.Add((q, branchHalf));
+                    break;
+                }
+            }
+            bool AtMouth(Vector2 q) { foreach (var (at, mouthHalf) in mouths) if (Vector2.Distance(q, at) < mouthHalf + 1.5f) return true; return false; }
+            // Pumpkin lanterns all the way up both sides (not on the bridge, nor across a branch's mouth).
+            for (float s = 1.2f; s < trunkLength - 1; s += 1.7f)
+            {
+                var (p, tangent) = Sample(trunk, s);
+                if (Mathf.Abs(p.y - StreamZ) < 2.6f) continue;
+                Vector2 right = new Vector2(tangent.y, -tangent.x);
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    Vector2 q = p + right * side * (PathHalf(s) + .55f);
+                    if (!AtMouth(q) && DistanceToPolyline(TrunkOutline, q) > 1) Pumpkin(q, R(.38f, .5f), -right * side);
+                }
+            }
+            // Lamp posts, alternating sides, joined by strings of fairy lights on each side; a gap
+            // in a row (at a branch's mouth) ends one string and starts the next.
+            var lightRuns = new[] { new List<Vector3>(), new List<Vector3>() };   // left, right
+            void EndRun(List<Vector3> run)
+            {
+                if (run.Count > 1)
+                    strands.Add(new GardenFlora.Strand { points = run.ToArray(), sag = .08f, spacing = .3f, color = new Color(1f, .78f, .45f), color2 = new Color(1f, .55f, .75f), glow = 1 });
+                run.Clear();
+            }
+            int lampIndex = 0;
+            for (float s = 10.5f; s < trunkLength - 2; s += 4.2f, lampIndex++)
+            {
+                var (p, tangent) = Sample(trunk, s);
+                Vector2 right = new Vector2(tangent.y, -tangent.x);
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    var run = lightRuns[side > 0 ? 1 : 0];
+                    Vector2 q = p + right * side * (PathHalf(s) + 1.35f);
+                    if (AtMouth(q) || DistanceToPolyline(TrunkOutline, q) < 1.1f) { EndRun(run); continue; }
+                    run.Add(Lamp(q, 3.2f, (lampIndex + (side > 0 ? 1 : 0)) % 2 == 0));
+                }
+            }
+            foreach (var run in lightRuns) EndRun(run);
+            // The wisteria pergola at the entrance: three tall iron arches hung with glowing purple
+            // flowers, high and wide enough that the hanging flowers (lowest about 8.2 up) clear the
+            // elephant's back and the chase camera (about 6.4 up as it follows the elephant in), so
+            // the canopy is a fringe at the top of the view, not a curtain. Set between the
+            // pumpkins, and short of the bridge.
+            for (int i = 0; i < 3; i++)
+            {
+                float s = 2.05f + i * 1.55f;
+                var (p, tangent) = Sample(trunk, s);
+                Vector2 right = new Vector2(tangent.y, -tangent.x);
+                float span = PathHalf(s) + 1.2f;
+                var arch = new GardenMeshes.Arch { a = p - right * span, b = p + right * span, height = 9.5f };
+                arches.Add(arch);
+                foreach (var foot in new[] { arch.a, arch.b }) obstacles.Add(new Vector3(foot.x, foot.y, .12f + body));
+                strands.Add(new GardenFlora.Strand { points = GardenMeshes.ArchCurve(arch, floor, 10), sag = 0, spacing = .2f, flowers = true, length = .8f,
+                                                     color = new Color(.55f, .32f, 1f), color2 = new Color(.85f, .5f, 1f), glow = .75f });
+            }
+            // Garlands between the arches' crowns.
+            {
+                var crowns = new List<Vector3>();
+                foreach (var a in arches) { var c = GardenMeshes.ArchCurve(a, floor, 10); crowns.Add(c[5]); }
+                strands.Add(new GardenFlora.Strand { points = crowns.ToArray(), sag = .12f, spacing = .3f, flowers = true, length = .5f,
+                                                     color = new Color(.6f, .35f, 1f), color2 = new Color(.9f, .55f, 1f), glow = .75f });
+            }
+            PointLight("Pergola Glow", t, Flat(Sample(trunk, 3.6f).point, floor + 8.3f), new Color(.75f, .5f, 1f), 7, 11); lightCount++;
+            // Clusters of big pumpkins and two cone topiaries either side of the door.
+            foreach (float side in new[] { -1f, 1f })
+            {
+                Topiary(new Vector2(BranchX + side * 5.2f, AreaEdgeZ + 1.6f), GardenMeshes.TopiaryShape.Cone, 3.4f, true);
+                Pumpkin(new Vector2(BranchX + side * 6.7f, AreaEdgeZ + 1.2f), .7f, Vector2.up);
+                Pumpkin(new Vector2(BranchX + side * 7.7f, AreaEdgeZ + 2.2f), .5f, new Vector2(-side, 1));
+            }
+            // The stream, crossing near the door, and the arched iron bridge that carries the trunk over it.
+            var stream = new List<Vector2>();
+            for (float x = west - half; x <= east + half; x += .8f)
+            {
+                float calm = Mathf.Clamp01(Mathf.Abs(x - BranchX) / 5 - .6f);
+                float dip = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(46, 60, x)) * 3.2f;
+                stream.Add(new Vector2(x, StreamZ + Mathf.Sin(x * .3f) * .6f * calm - dip));
+            }
+            garden.streams = new[] { new GardenMeshes.Strip { points = stream.ToArray(), width = 3 } };
+            clear.Add(new GardenFlora.Clear { line = stream.ToArray(), halfWidth = 1.5f });
+            patches.Add(new GardenFlora.Patch { name = "Stream Lotus", line = stream.ToArray(), width = 2.4f, density = .45f, onWater = true, ignoreClear = true,
+                                                species = new[] { Sp(GardenFlora.Kind.Lotus, new Color(1f, .55f, .8f), .8f), Sp(GardenFlora.Kind.Lotus, new Color(.95f, .95f, 1f), .8f) } });
+            patches.Add(new GardenFlora.Patch { name = "Stream Banks", line = stream.ToArray(), width = 6.5f, density = 1.6f, edgeThin = .6f,
+                                                species = new[] { Sp(GardenFlora.Kind.Fern, new Color(.3f, 1f, .85f), .4f, 3), Sp(GardenFlora.Kind.Bell, new Color(.3f, .9f, 1f), .8f, 1), Sp(GardenFlora.Kind.Leaves, default, 0, 2) } });
+            for (float x = west + 2; x < east - 2; x += 5)
+                pools.Add(new GardenMeshes.LightPool { position = new Vector2(x, StreamZ - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(46, 60, x)) * 3.2f), radius = 2.6f, color = new Color(.25f, .5f, 1f) * .08f });
+            IronBridge(t, new Vector2(30.2f, StreamZ), floor, m, walls, body, pools);
+            clear.Add(new GardenFlora.Clear { line = new[] { new Vector2(30.2f, StreamZ) }, halfWidth = 3.2f });
+
+            // ---- the face
+
+            // Tusks (needed first, to keep the head's lanterns off them).
+            var tusks = new[] { TuskLeft, Array.ConvertAll(TuskLeft, k => new Vector3(2 * HeadCenter.x - k.x, k.y, k.z)) };
+            bool OnTusk(Vector2 q)
+            {
+                foreach (var tusk in tusks)
+                    for (int i = 1; i < tusk.Length; i++)
+                    {
+                        Vector2 a = new Vector2(tusk[i - 1].x, tusk[i - 1].y), ab = new Vector2(tusk[i].x, tusk[i].y) - a;
+                        float u = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude));
+                        if (Vector2.Distance(q, a + ab * u) < Mathf.Lerp(tusk[i - 1].z, tusk[i].z, u) * .5f + .6f) return true;
+                    }
+                return false;
+            }
+
+            // The head: a round hedge, whole but for where the trunk hangs from it and where each tusk
+            // crosses it (so the tusks lie over the outline), with a band of little glowing flowers and
+            // pumpkin lanterns along its inside, so the outline glows from above.
+            foreach (var (from, to) in new[] { (-35f, 215f), (235f, 249f), (295f, 305f) })
+            {
+                Vector2[] arc = EllipseArc(HeadCenter, HeadRadii, 0, from, to);
+                AddHedge(arc, 1.5f, 1.1f);
+                var border = Array.ConvertAll(arc, p => p + (HeadCenter - p).normalized * 1.5f);
+                patches.Add(new GardenFlora.Patch { name = "Head Border", line = border, width = 1.2f, density = 9,
+                                                    species = new[] { Sp(GardenFlora.Kind.Daisy, new Color(1f, .9f, .7f), .8f, 2, .8f), Sp(GardenFlora.Kind.Sparkle, new Color(1f, .8f, .45f), 1, 2, 1.4f) } });
+                float arcLength = PolylineLength(arc);
+                int count = Mathf.Max(2, Mathf.RoundToInt(arcLength / 3.2f) + 1);
+                for (int i = 0; i < count; i++)
+                {
+                    var (p, _) = Sample(arc, arcLength * i / (count - 1));
+                    Vector2 inward = (HeadCenter - p).normalized;
+                    Vector2 q = p + inward * 2.6f;
+                    if (Vector2.Distance(q, GlasshouseCenter) < GlasshouseRadius + 2 || OnTusk(q)) continue;
+                    Pumpkin(q, .3f, inward, true, .34f);
+                }
+            }
+
+            // Inside the head: a soft carpet of little lavender flowers, so from overhead the face is a
+            // pale violet glow between the blue ears, and two small rosy cheeks beside the eyes.
+            var headCarpet = new[] { Sp(GardenFlora.Kind.Daisy, new Color(.8f, .7f, 1f), .85f, 2, .75f), Sp(GardenFlora.Kind.Sparkle, new Color(.88f, .8f, 1f), 1, 2.5f, 1.2f),
+                                     Sp(GardenFlora.Kind.Bell, new Color(.7f, .55f, 1f), .8f, 1, .75f), Sp(GardenFlora.Kind.Orb, new Color(.92f, .85f, 1f), 1, .6f, .7f) };
+            patches.Add(new GardenFlora.Patch { name = "Head", center = HeadCenter, radii = HeadRadii - new Vector2(2.4f, 2.4f), density = 3.4f, edgeThin = .15f, species = headCarpet });
+            foreach (var eye in new[] { EyeLeft, EyeRight })
+                patches.Add(new GardenFlora.Patch
+                {
+                    name = "Cheek", center = new Vector2(eye.x + Mathf.Sign(eye.x - HeadCenter.x) * 2.4f, eye.y - 4.6f), radii = new Vector2(2.2f, 1.5f), density = 6, edgeThin = .4f,
+                    species = new[] { Sp(GardenFlora.Kind.Tulip, new Color(1f, .42f, .62f), .7f, 2, .8f), Sp(GardenFlora.Kind.Orb, new Color(1f, .55f, .75f), 1, 1, .8f),
+                                      Sp(GardenFlora.Kind.Daisy, new Color(1f, .7f, .82f), .6f, 1, .8f) },
+                });
+
+            // The trunk: the same lavender carpet in its silhouette, hanging from between the tusks and
+            // curling to the left, edged with a low clipped hedge and a band of warm little flowers like
+            // the head's. The edging is only ankle-high and doesn't block (the trunk path runs in
+            // through its bottom); it's left out where the path crosses it.
+            {
+                patches.Add(new GardenFlora.Patch { name = "Trunk", polygon = TrunkOutline, density = 4.2f, species = headCarpet });
+                Vector2[] edging = Smooth(TrunkOutline, 4);
+                var crossings = new List<Vector2>();
+                for (int i = 1; i < edging.Length; i++)
+                    for (int j = 1; j < trunk.Length; j++)
+                        if (SegmentsCross(edging[i - 1], edging[i], trunk[j - 1], trunk[j], out Vector2 x)) crossings.Add(x);
+                var pieces = new List<Vector2[]> { edging };
+                foreach (var x in crossings)
+                {
+                    var cut = new List<Vector2[]>();
+                    foreach (var piece in pieces) cut.AddRange(CutAround(piece, x, 2.8f));
+                    pieces = cut;
+                }
+                foreach (var piece in pieces)
+                {
+                    if (piece.Length < 2) continue;
+                    AddHedge(piece, .5f, .55f, 0, false);
+                    patches.Add(new GardenFlora.Patch { name = "Trunk Border", line = piece, width = 1.1f, density = 8,
+                                                        species = new[] { Sp(GardenFlora.Kind.Daisy, new Color(1f, .9f, .7f), .8f, 2, .8f), Sp(GardenFlora.Kind.Sparkle, new Color(1f, .8f, .45f), 1, 2, 1.4f) } });
+                }
+                // Three wrinkles across it, as in the drawing: arcs of dark violet flowers laid right
+                // across the path and the carpet, so they show as dark lines from overhead.
+                foreach (var wrinkle in new[] { new[] { new Vector2(47.3f, 128.6f), new Vector2(51.4f, 129.8f), new Vector2(55.7f, 128.7f) },
+                                                new[] { new Vector2(47.6f, 124.6f), new Vector2(51.4f, 125.4f), new Vector2(55.9f, 124f) },
+                                                new[] { new Vector2(47.6f, 121.2f), new Vector2(51.4f, 121.6f), new Vector2(55.4f, 120.6f) } })
+                    patches.Add(new GardenFlora.Patch { name = "Trunk Wrinkle", line = Smooth(wrinkle, 6), width = .7f, density = 26, ignoreClear = true,
+                                                        species = new[] { Sp(GardenFlora.Kind.Daisy, new Color(.26f, .14f, .42f), .05f, 2, .7f), Sp(GardenFlora.Kind.Bell, new Color(.3f, .16f, .5f), .05f, 1, .7f) } });
+            }
+
+            // Ears: big rounded flaps behind the head. Each one's dome-shaped top rises above the head,
+            // its outer edge runs almost straight down and then bulges out into a lobe, and its
+            // rounded bottom comes back in to the head just above the tusk. A hedge runs round the
+            // outside, from the head hedge back to the head hedge; on the head side the head's own
+            // hedge is the edge, and the flowers (glowing blue, pink in the middle) run right up to
+            // it. Outline of the left ear in course XZ, from where its top meets the head, round the
+            // outside, to where its bottom meets the head; mirrored for the right ear.
+            Vector2[] earOutside = { new(43.1f, 155.3f), new(40.7f, 157.8f), new(37.9f, 160.1f), new(34.6f, 161.6f), new(31.1f, 162.1f), new(27.5f, 161.9f), new(24.2f, 161f),
+                                     new(21.5f, 158.6f), new(20.2f, 155.2f), new(20f, 152f), new(20.2f, 149.2f), new(20.5f, 145.3f), new(20.9f, 142.5f), new(20.4f, 140.2f),
+                                     new(19.4f, 138f), new(18.6f, 135.5f), new(18.4f, 133.1f), new(19.2f, 131.3f), new(20.5f, 130.1f), new(23.8f, 128.4f), new(27.5f, 127.8f),
+                                     new(31.1f, 128f), new(34.4f, 129.4f), new(37.2f, 131.4f) };
+            Vector2 OnHead(Vector2 q, float outward) => HeadCenter + (q - HeadCenter).normalized * (HeadRadii.x + outward);
+            float HeadAngle(Vector2 q) { Vector2 d = q - HeadCenter; return Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg; }
+            foreach (float mirror in new[] { 1f, -1f })
+            {
+                var keys = Array.ConvertAll(earOutside, k => mirror > 0 ? k : new Vector2(2 * HeadCenter.x - k.x, k.y));
+                // Hedge: from the head hedge, round the outside, back to the head hedge.
+                var hedgeKeys = new List<Vector2> { OnHead(keys[0], 0) };
+                hedgeKeys.AddRange(keys);
+                hedgeKeys.Add(OnHead(keys[^1], 0));
+                foreach (var piece in CutAround(Smooth(hedgeKeys.ToArray(), 4), new Vector2(AreaInnerX, ConnectorZ), hw + 1.6f))
+                    AddHedge(piece, 1.3f, .9f);
+                // Flower field: the outside edge kept a little in from the ear's hedge, closed along
+                // the outside of the head hedge (its half-thickness plus a little).
+                Vector2[] outside = Smooth(keys, 4);
+                Vector2 earMiddle = Vector2.zero;
+                foreach (var q in keys) earMiddle += q;
+                earMiddle /= keys.Length;
+                var field = new List<Vector2>(Array.ConvertAll(outside, q => q + (earMiddle - q).normalized * 1f));
+                float from = HeadAngle(keys[^1]), to = from + Mathf.DeltaAngle(from, HeadAngle(keys[0]));
+                Vector2[] seam = EllipseArc(HeadCenter, HeadRadii + new Vector2(.85f, .85f), 0, from, to);
+                for (int i = 1; i < seam.Length - 1; i++) field.Add(seam[i]);
+                Vector2 pinkCentre = earMiddle + new Vector2(-mirror * 1.2f, .5f);
+                Vector2[] inner = field.ConvertAll(q => pinkCentre + (q - earMiddle) * .45f).ToArray();
+                patches.Add(new GardenFlora.Patch
+                {
+                    name = "Ear", polygon = field.ToArray(), hole = inner, density = 3.2f,
+                    species = new[] { Sp(GardenFlora.Kind.Bell, new Color(.25f, .45f, 1f), .85f, 3), Sp(GardenFlora.Kind.Orb, new Color(.3f, .6f, 1f), 1, 2),
+                                      Sp(GardenFlora.Kind.Daisy, new Color(.55f, .78f, 1f), .7f, 1.5f), Sp(GardenFlora.Kind.Tulip, new Color(.45f, .35f, 1f), .7f, 1) },
+                });
+                patches.Add(new GardenFlora.Patch
+                {
+                    name = "Inner Ear", polygon = inner, density = 3.6f,
+                    species = new[] { Sp(GardenFlora.Kind.Bell, new Color(1f, .35f, .7f), .85f, 2), Sp(GardenFlora.Kind.Tulip, new Color(1f, .4f, .6f), .8f, 2),
+                                      Sp(GardenFlora.Kind.Orb, new Color(1f, .5f, .8f), 1, 1) },
+                });
+                for (int i = -2; i <= 2; i++)
+                    pools.Add(new GardenMeshes.LightPool { position = earMiddle + new Vector2(0, i * 7), radius = 8, color = new Color(.2f, .35f, 1f) * .1f });
+                PointLight("Ear Glow", t, Flat(earMiddle, floor + 4), new Color(.45f, .55f, 1f), 6, 16); lightCount++;
+            }
+
+            // Eyes: small dark lotus ponds with little glowing fountain jets, ringed by pumpkin lanterns.
+            foreach (var eye in new[] { EyeLeft, EyeRight })
+            {
+                ponds.Add(new Vector3(eye.x, eye.y, EyeRadius));
+                clear.Add(new GardenFlora.Clear { line = new[] { eye }, halfWidth = EyeRadius + .6f });
+                patches.Add(new GardenFlora.Patch { name = "Eye Lotus", center = eye, radii = Vector2.one * (EyeRadius - .4f), density = 1.6f, onWater = true, ignoreClear = true,
+                                                    species = new[] { Sp(GardenFlora.Kind.Lotus, new Color(1f, .6f, .85f), .9f), Sp(GardenFlora.Kind.Lotus, new Color(1f, .95f, .8f), .9f) } });
+                for (int i = 0; i < 10; i++)
+                {
+                    float a = (i + .5f) / 10 * Mathf.PI * 2;
+                    Vector2 d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                    Pumpkin(eye + d * (EyeRadius + .8f), .22f, d, false);
+                }
+                pools.Add(new GardenMeshes.LightPool { position = eye, radius = 3.8f, color = lantern * .3f });
+                PointLight("Eye Lanterns", t, Flat(eye, floor + 1.2f), new Color(1f, .55f, .2f), 6, 5); lightCount++;
+                obstacles.Add(new Vector3(eye.x, eye.y, EyeRadius + 1.05f + body * .6f));
+                Spray(t, "Eye Fountain", Flat(eye, floor + .05f), .8f, 1.5f, 22, m.spray);
+            }
+
+            // Tusks: thick white crescents. Each starts inside the head, lies over the head's outline
+            // and the ear's bottom corner, and tapers to a point aimed outward, almost level.
+            foreach (var tusk in tusks)
+            {
+                // Its outline: down one side of the centre line, to the point, and back up the other.
+                var upper = new List<Vector2>();
+                var lower = new List<Vector2>();
+                for (int i = 0; i < tusk.Length - 1; i++)
+                {
+                    Vector2 at = new Vector2(tusk[i].x, tusk[i].y);
+                    Vector2 along = (new Vector2(tusk[i + 1].x, tusk[i + 1].y) - (i > 0 ? new Vector2(tusk[i - 1].x, tusk[i - 1].y) : at)).normalized;
+                    Vector2 across = new Vector2(-along.y, along.x);
+                    upper.Add(at + across * tusk[i].z * .5f);
+                    lower.Add(at - across * tusk[i].z * .5f);
+                }
+                upper.Add(new Vector2(tusk[^1].x, tusk[^1].y));
+                lower.Reverse();
+                upper.AddRange(lower);
+                patches.Add(new GardenFlora.Patch { name = "Tusk", polygon = upper.ToArray(), density = 16,
+                                                    species = new[] { Sp(GardenFlora.Kind.Daisy, new Color(.95f, .95f, 1f), .7f, 2, .7f), Sp(GardenFlora.Kind.Orb, new Color(.9f, .95f, 1f), 1, 1, .6f),
+                                                                      Sp(GardenFlora.Kind.Bell, new Color(.85f, .9f, 1f), .8f, 1, .6f) } });
+                for (int i = 0; i < tusk.Length - 1; i++)
+                    pools.Add(new GardenMeshes.LightPool { position = new Vector2(tusk[i].x, tusk[i].y), radius = Mathf.Max(1, tusk[i].z * .5f), color = new Color(.75f, .82f, 1f) * .1f });
+            }
+
+            // The glasshouse, on the forehead: eight walls of pink and blue glowing panes under a glass dome.
+            garden.glasshouses = new[] { new GardenMeshes.Glasshouse { position = GlasshouseCenter, radius = GlasshouseRadius, wallHeight = 3.6f, domeHeight = 2.8f, door = Vector2.down } };
+            {
+                float corner = GlasshouseRadius / Mathf.Cos(Mathf.PI / 8) + .25f;
+                var ring = new Vector2[9];
+                for (int i = 0; i <= 8; i++)
+                {
+                    float a = -Mathf.PI * .5f + (i + .5f) / 8 * Mathf.PI * 2;
+                    ring[i] = GlasshouseCenter + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * corner;
+                }
+                AddWalls(walls, ring, body + .3f);
+                // Behind it, where its keep-out meets the head hedge's, the two leave a narrow wedge
+                // either side that could pinch the elephant against the hedge. A short wall across
+                // each wedge, a little way in from its tip, blunts it.
+                {
+                    float r1 = HeadRadii.x - (1.1f * .5f + body + .25f), r2 = corner + body + .3f;
+                    float d = Vector2.Distance(HeadCenter, GlasshouseCenter);
+                    Vector2 up = (GlasshouseCenter - HeadCenter) / d, across0 = new Vector2(up.y, -up.x);
+                    float y = (r1 * r1 - r2 * r2 + d * d) / (2 * d), x = Mathf.Sqrt(Mathf.Max(0, r1 * r1 - y * y));
+                    foreach (float side in new[] { -1f, 1f })
+                    {
+                        Vector2 tip = HeadCenter + up * y + across0 * side * x;
+                        Vector2 opens = ((tip - GlasshouseCenter).normalized - (tip - HeadCenter).normalized).normalized;
+                        Vector2 across = new Vector2(-opens.y, opens.x);
+                        Vector2 c = tip + opens * 1.1f;
+                        AddWalls(walls, new[] { c - across * 1.5f, c + across * 1.5f }, .5f);
+                    }
+                }
+                clear.Add(new GardenFlora.Clear { line = new[] { GlasshouseCenter }, halfWidth = corner + .4f });
+                pools.Add(new GardenMeshes.LightPool { position = GlasshouseCenter, radius = 9, color = new Color(1f, .45f, .8f) * .12f });
+                PointLight("Glasshouse Glow", t, Flat(GlasshouseCenter + Vector2.down * (corner + 1.5f), floor + 2.5f), new Color(1f, .55f, .85f), 7, 10); lightCount++;
+                foreach (float side in new[] { -1f, 1f })
+                    Topiary(GlasshouseCenter + new Vector2(side * 2.2f, -corner - .9f), GardenMeshes.TopiaryShape.Ball, 1.9f, true);
+            }
+
+            // ---- round the face
+
+            // The side path from the connector's door down to the trunk.
+            Path(sidePath, 3.2f, 3.6f);
+            Lamp(new Vector2(19.5f, 109.2f));
+            Lamp(new Vector2(26.4f, 113.4f), 3.2f, false);
+
+            // The fountain plaza, east of the trunk: a ring of gravel round a tiered fountain, four
+            // hedged flower beds, spiral topiaries and lamps; a path back to the trunk.
+            Path(plazaPath, 2.4f, 2.8f);
+            {
+                var ring = new Vector2[41];
+                for (int i = 0; i <= 40; i++) { float a = i / 40f * Mathf.PI * 2; ring[i] = PlazaCenter + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 4.4f; }
+                Path(ring, 2.6f, 2.6f);
+                garden.fountains = new[] { new GardenMeshes.Fountain { position = PlazaCenter, radius = 2.6f } };
+                obstacles.Add(new Vector3(PlazaCenter.x, PlazaCenter.y, 2.9f + body));
+                clear.Add(new GardenFlora.Clear { line = new[] { PlazaCenter }, halfWidth = 3.2f });
+                Spray(t, "Plaza Fountain", Flat(PlazaCenter, floor + 2.45f), 3.2f, 1.4f, 110, m.spray);
+                pools.Add(new GardenMeshes.LightPool { position = PlazaCenter, radius = 5.5f, color = new Color(.4f, .7f, 1f) * .14f });
+                PointLight("Fountain Light", t, Flat(PlazaCenter, floor + 3.5f), new Color(.6f, .8f, 1f), 7, 10); lightCount++;
+                for (int q = 0; q < 4; q++)
+                {
+                    float a = (q * 90 + 45) * Mathf.Deg2Rad;
+                    Vector2 d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                    Vector2 bed = PlazaCenter + d * 7.4f;
+                    var outline = EllipseArc(bed, new Vector2(2.6f, 1.7f), q * 90 + 45 + 90, 0, 360);
+                    AddHedge(outline, .55f, .45f, 0, true, true);
+                    bool warmBed = q % 2 == 0;
+                    patches.Add(new GardenFlora.Patch { name = "Plaza Bed", center = bed, radii = new Vector2(2.2f, 1.35f), angle = q * 90 + 45 + 90, density = 7, ignoreClear = true,
+                                                        species = warmBed
+                                                            ? new[] { Sp(GardenFlora.Kind.Tulip, new Color(1f, .3f, .55f), .8f, 2), Sp(GardenFlora.Kind.Bell, new Color(1f, .75f, .25f), .8f, 1) }
+                                                            : new[] { Sp(GardenFlora.Kind.Tulip, new Color(1f, .65f, .2f), .8f, 2), Sp(GardenFlora.Kind.Orb, new Color(1f, .4f, .75f), 1, 1) } });
+                    Vector2 cardinal = new Vector2(Mathf.Cos(q * Mathf.PI * .5f), Mathf.Sin(q * Mathf.PI * .5f));
+                    if (q != 2) Topiary(PlazaCenter + cardinal * 7.2f, GardenMeshes.TopiaryShape.Spiral, 2.8f, true);
+                }
+                clear.Add(new GardenFlora.Clear { line = new[] { PlazaCenter }, halfWidth = 10 });
+                foreach (var d in new[] { new Vector2(0, 1), new Vector2(0, -1), new Vector2(1, 0) })
+                    Lamp(PlazaCenter + d * 6.3f + new Vector2(d.y, -d.x) * 1.6f, 3.2f, false);
+            }
+
+            // Meadows of glowing flowers and ferns in the open ground.
+            void Meadow(string name, Vector2[] outline, float density, params GardenFlora.Species[] species) =>
+                patches.Add(new GardenFlora.Patch { name = name, polygon = outline, density = density, edgeThin = .3f, species = species });
+            var fern = Sp(GardenFlora.Kind.Fern, new Color(.3f, 1f, .8f), .35f, 3);
+            var leaves = Sp(GardenFlora.Kind.Leaves, default, 0, 2);
+            Meadow("South-west Meadow", new[] { new Vector2(15.6f, 93.6f), new Vector2(26.6f, 93.6f), new Vector2(27.4f, 104), new Vector2(28.4f, 107.6f), new Vector2(15.6f, 109.4f) }, 1.8f,
+                   fern, leaves, Sp(GardenFlora.Kind.Tulip, new Color(1f, .3f, .6f), .75f, 1.5f), Sp(GardenFlora.Kind.Bell, new Color(1f, .78f, .3f), .8f, 1.5f));
+            Meadow("South Meadow", new[] { new Vector2(33.4f, 93.6f), new Vector2(87.2f, 93.6f), new Vector2(87.2f, 95.2f), new Vector2(56, 95.4f), new Vector2(44, 97.6f), new Vector2(33.4f, 97.8f) }, 1.8f,
+                   fern, leaves, Sp(GardenFlora.Kind.Tulip, new Color(1f, .45f, .2f), .75f, 2), Sp(GardenFlora.Kind.Daisy, new Color(1f, .55f, .8f), .7f, 1.5f), Sp(GardenFlora.Kind.Orb, new Color(1f, .7f, .3f), 1, 1));
+            Meadow("Plaza Meadow", new[] { new Vector2(36, 102.6f), new Vector2(87.2f, 99.6f), new Vector2(87.2f, 117), new Vector2(68, 117.4f), new Vector2(60, 116.4f),
+                                          new Vector2(55, 113.4f), new Vector2(50.4f, 110.4f), new Vector2(41.6f, 108.4f), new Vector2(36, 105.6f) }, 1.5f,
+                   fern, leaves, Sp(GardenFlora.Kind.Bell, new Color(1f, .7f, .25f), .8f, 1.5f), Sp(GardenFlora.Kind.Tulip, new Color(.95f, .3f, .7f), .75f, 1.5f));
+            Meadow("Ear Corner", new[] { new Vector2(15.6f, 112.6f), new Vector2(27.6f, 111.6f), new Vector2(28.4f, 116.2f), new Vector2(30.6f, 120.6f), new Vector2(29.4f, 124.6f), new Vector2(22, 125.4f), new Vector2(15.6f, 125.6f) }, 1.8f,
+                   fern, leaves, Sp(GardenFlora.Kind.Bell, new Color(.6f, .4f, 1f), .8f, 1.5f));
+            Meadow("East Ear Corner", new[] { new Vector2(68.6f, 118.2f), new Vector2(87.2f, 117.6f), new Vector2(87.2f, 125.6f), new Vector2(80.8f, 125.4f), new Vector2(73.3f, 124.8f), new Vector2(70.4f, 121.4f) }, 1.8f,
+                   fern, leaves, Sp(GardenFlora.Kind.Bell, new Color(.6f, .4f, 1f), .8f, 1.5f));
+            Meadow("North-west Meadow", new[] { new Vector2(15.6f, 163.6f), new Vector2(37.2f, 162.8f), new Vector2(37.2f, 171.2f), new Vector2(15.6f, 171.2f) }, 1.8f,
+                   fern, leaves, Sp(GardenFlora.Kind.Bell, new Color(.75f, .45f, 1f), .8f, 1.5f), Sp(GardenFlora.Kind.Orb, new Color(.3f, 1f, .85f), 1, 1));
+            Meadow("North-east Meadow", new[] { new Vector2(65.6f, 162.8f), new Vector2(87.2f, 163.6f), new Vector2(87.2f, 171.2f), new Vector2(65.6f, 171.2f) }, 1.8f,
+                   fern, leaves, Sp(GardenFlora.Kind.Bell, new Color(.75f, .45f, 1f), .8f, 1.5f), Sp(GardenFlora.Kind.Orb, new Color(.3f, 1f, .85f), 1, 1));
+            Meadow("Moon Garden", new[] { new Vector2(42, 158.6f), new Vector2(60.8f, 158.6f), new Vector2(65.4f, 162.8f), new Vector2(65.4f, 171), new Vector2(37.4f, 171), new Vector2(37.4f, 162.8f) }, 2.6f,
+                   Sp(GardenFlora.Kind.Tulip, new Color(.95f, .95f, 1f), .7f, 2), Sp(GardenFlora.Kind.Orb, new Color(1f, .9f, .6f), 1, 1.5f),
+                   Sp(GardenFlora.Kind.Daisy, new Color(.9f, .95f, 1f), .7f, 1.5f), Sp(GardenFlora.Kind.Fern, new Color(.7f, .9f, 1f), .3f, 1));
+            // The moon garden's frame: topiaries and two lamps with a string of lights between.
+            Topiary(new Vector2(41.6f, 167.4f), GardenMeshes.TopiaryShape.Tiered, 3.4f, false);
+            Topiary(new Vector2(61.2f, 167.4f), GardenMeshes.TopiaryShape.Tiered, 3.4f, false);
+            Topiary(new Vector2(46.4f, 169.4f), GardenMeshes.TopiaryShape.Spiral, 3, true);
+            Topiary(new Vector2(56.4f, 169.4f), GardenMeshes.TopiaryShape.Spiral, 3, true);
+            strands.Add(new GardenFlora.Strand { points = new[] { Lamp(new Vector2(44.6f, 160.2f)), Lamp(new Vector2(51.4f, 163.4f), 3.6f, false), Lamp(new Vector2(58.2f, 160.2f)) },
+                                                 sag = .1f, spacing = .3f, color = new Color(1f, .85f, .55f), color2 = new Color(.7f, .85f, 1f), glow = 1 });
+
+            // Red-blossom trees round the edges, outside the face.
+            Tree(new Vector2(17.6f, 95.4f), 8.5f);   // tucked into the corner, clear of the camera when the elephant turns east at the fork
+            Tree(new Vector2(83.6f, 103.4f), 9.5f);
+            Tree(new Vector2(19.8f, 167.4f), 9);
+            Tree(new Vector2(83f, 167.4f), 9);
+            Tree(new Vector2(35.4f, 167f), 7.5f);
+            Tree(new Vector2(67.4f, 167f), 7.5f);
+            Tree(new Vector2(80.4f, 95.8f), 7);
+            // Strings of lights strung between the corner trees and the lamps near them.
+            strands.Add(new GardenFlora.Strand { points = new[] { new Vector3(19.8f, floor + 4.8f, 167.4f), new Vector3(35.4f, floor + 4.3f, 167f) }, sag = .12f, spacing = .3f,
+                                                 color = new Color(1f, .8f, .5f), color2 = new Color(.6f, .8f, 1f), glow = 1 });
+            strands.Add(new GardenFlora.Strand { points = new[] { new Vector3(67.4f, floor + 4.3f, 167f), new Vector3(83f, floor + 4.8f, 167.4f) }, sag = .12f, spacing = .3f,
+                                                 color = new Color(1f, .8f, .5f), color2 = new Color(.6f, .8f, 1f), glow = 1 });
+
+            // Fireflies drifting over the whole garden.
+            Fireflies(t, floor, m.firefly);
+            GardenPost(t, floor);
+
+            garden.hedges = hedges.ToArray();
+            garden.paths = paths.ToArray();
+            garden.beds = Array.Empty<GardenMeshes.Bed>();
+            garden.pumpkins = pumpkins.ToArray();
+            garden.trees = trees.ToArray();
+            garden.lightPools = pools.ToArray();
+            garden.ponds = ponds.ToArray();
+            garden.topiaries = topiaries.ToArray();
+            garden.lampPosts = lampPosts.ToArray();
+            garden.arches = arches.ToArray();
+            garden.conifers = conifers.ToArray();
+
+            // Night sky: stars, and a big moon low over the north hedge. The light comes from higher up
+            // (a storybook cheat), so the hedges don't throw the whole garden into shadow.
+            Vector2 middle = GardenRect.center;
+            garden.skyCenter = Flat(middle, floor);
+            garden.starRadius = 200;
+            garden.stars = 700;
+            garden.moonPosition = new Vector3(middle.x + 20, floor + 40, middle.y + 150);
+            garden.moonSize = 22;
+            garden.Rebuild();
+
+            flora.patches = patches.ToArray();
+            flora.strands = strands.ToArray();
+            flora.clear = clear.ToArray();
+            flora.Rebuild();
+
+            SpotLight("Moonlight", t, new Vector3(middle.x + 14, floor + 95, middle.y + 55), Flat(middle, floor), new Color(.62f, .72f, 1f), 12000, 240, 62, true);
+            Debug.Log($"ABA_GARDEN flora vertices {flora.VertexCount}, lights {lightCount}, obstacles {obstacles.Count}, walls {walls.Count}");
         }
 
-        /// <summary>A wall with a doorway, its area-side face on <paramref name="face"/>; yaw is the direction into the area.</summary>
-        static void Facade(Transform course, string name, Vector2 face, float yaw, float floor, Material material)
+        /// <summary>A little glowing fountain jet (particles), rising <paramref name="speed"/> and falling back.</summary>
+        static void Spray(Transform parent, string name, Vector3 at, float speed, float lifetime, float rate, Material material)
         {
-            var t = new GameObject(name).transform;
-            t.SetParent(course, false);
-            t.localPosition = new Vector3(face.x, floor, face.y);
-            t.localRotation = Quaternion.Euler(0, yaw, 0);
-            float hw = doorWidth * .5f, wallHalf = 7, h = 10, z = -FacadeDepth * .5f;
-            Prop("Wall", PrimitiveType.Cube, t, new Vector3(-(wallHalf + hw) * .5f, h * .5f - .5f, z), new Vector3(wallHalf - hw, h + 1, FacadeDepth), material);
-            Prop("Wall", PrimitiveType.Cube, t, new Vector3((wallHalf + hw) * .5f, h * .5f - .5f, z), new Vector3(wallHalf - hw, h + 1, FacadeDepth), material);
-            Prop("Wall", PrimitiveType.Cube, t, new Vector3(0, (doorHeight + h) * .5f, z), new Vector3(doorWidth, h - doorHeight, FacadeDepth), material);
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = at;
+            go.transform.localRotation = Quaternion.Euler(-90, 0, 0);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = lifetime;
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speed * .85f, speed * 1.1f);
+            main.startSize = new ParticleSystem.MinMaxCurve(.05f, .11f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(.6f, .85f, 1f, .9f), new Color(1f, 1f, 1f, .9f));
+            main.gravityModifier = 2 * speed / (9.81f * lifetime);   // back down where it started, at the end of its life
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.maxParticles = 400;
+            var emission = ps.emission;
+            emission.rateOverTime = rate;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 9;
+            shape.radius = .05f;
+            var fade = ps.colorOverLifetime;
+            fade.enabled = true;
+            var gradient = new Gradient();
+            gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                             new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, .1f), new GradientAlphaKey(.7f, .8f), new GradientAlphaKey(0, 1) });
+            fade.color = gradient;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = material;
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+        }
+
+        /// <summary>
+        /// The garden's look: bloom (so everything that glows glows), a touch more colour and a soft
+        /// vignette. A local Volume round the garden only, fading in over a few units at the doors;
+        /// it reaches high enough to cover the overhead reveal. Kept well away from the End of the
+        /// World, whose white would bloom into glare.
+        /// </summary>
+        static void GardenPost(Transform parent, float floor)
+        {
+            const string path = MaterialFolder + "/Circus_GardenPost.asset";
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+            if (!profile)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, path);
+            }
+            foreach (var component in profile.components.ToArray()) { profile.Remove(component.GetType()); UnityEngine.Object.DestroyImmediate(component, true); }
+            var bloom = profile.Add<UnityEngine.Rendering.Universal.Bloom>(true);
+            bloom.threshold.Override(.85f);
+            bloom.intensity.Override(1.6f);
+            bloom.scatter.Override(.72f);
+            bloom.tint.Override(new Color(1f, .93f, .98f));
+            bloom.highQualityFiltering.Override(true);
+            // Neutral tonemapping rolls the glowing flowers' bright colours off smoothly instead of
+            // clipping them to white, so purple stays purple and blue stays blue.
+            var tonemap = profile.Add<UnityEngine.Rendering.Universal.Tonemapping>(true);
+            tonemap.mode.Override(UnityEngine.Rendering.Universal.TonemappingMode.Neutral);
+            var colour = profile.Add<UnityEngine.Rendering.Universal.ColorAdjustments>(true);
+            colour.postExposure.Override(.4f);
+            colour.contrast.Override(12);
+            colour.saturation.Override(32);
+            var vignette = profile.Add<UnityEngine.Rendering.Universal.Vignette>(true);
+            vignette.intensity.Override(.3f);
+            vignette.smoothness.Override(.45f);
+            vignette.color.Override(new Color(.02f, .0f, .06f));
+            foreach (var component in profile.components) AssetDatabase.AddObjectToAsset(component, profile);
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+
+            var go = new GameObject("Garden Glow (post-processing)");
+            go.transform.SetParent(parent, false);
+            Rect area = GardenRect;
+            go.transform.localPosition = Flat(area.center, floor + 60);
+            go.layer = 2;   // Ignore Raycast
+            var box = go.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.size = new Vector3(area.width + 2, 130, area.height + 2);
+            var volume = go.AddComponent<Volume>();
+            volume.isGlobal = false;
+            volume.blendDistance = 6;
+            volume.priority = 10;
+            volume.sharedProfile = profile;
+        }
+
+        /// <summary>Fireflies: soft yellow-green lights wandering slowly over the garden.</summary>
+        static void Fireflies(Transform parent, float floor, Material material)
+        {
+            var go = new GameObject("Fireflies");
+            go.transform.SetParent(parent, false);
+            Rect area = GardenRect;
+            go.transform.localPosition = Flat(area.center, floor + 2.2f);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.prewarm = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(7, 12);
+            main.startSpeed = 0;
+            main.startSize = new ParticleSystem.MinMaxCurve(.12f, .24f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(.75f, 1f, .35f), new Color(1f, .9f, .45f));
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.maxParticles = 900;
+            var emission = ps.emission;
+            emission.rateOverTime = 85;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(area.width - 2, 3.4f, area.height - 2);
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = .6f;
+            noise.frequency = .25f;
+            noise.scrollSpeed = .15f;
+            var fade = ps.colorOverLifetime;
+            fade.enabled = true;
+            var gradient = new Gradient();
+            // Fade in, blink a couple of times, fade out.
+            gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                             new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, .12f), new GradientAlphaKey(.15f, .3f), new GradientAlphaKey(1, .45f),
+                                     new GradientAlphaKey(.2f, .62f), new GradientAlphaKey(1, .78f), new GradientAlphaKey(0, 1) });
+            fade.color = gradient;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = material;
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+        }
+
+        static Vector3 Flat(Vector2 p, float y) => new Vector3(p.x, y, p.y);
+
+        static Vector2[] Line(Vector2 a, Vector2 b, float step = .8f)
+        {
+            int n = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(a, b) / step));
+            var points = new Vector2[n + 1];
+            for (int i = 0; i <= n; i++) points[i] = Vector2.Lerp(a, b, i / (float)n);
+            return points;
+        }
+
+        /// <summary>Points along an ellipse (rotated by tilt degrees) from one angle to another, about every 0.6 units.</summary>
+        static Vector2[] EllipseArc(Vector2 centre, Vector2 radii, float tilt, float fromDegrees, float toDegrees)
+        {
+            float span = (toDegrees - fromDegrees) * Mathf.Deg2Rad;
+            int n = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(span) * (radii.x + radii.y) * .5f / .6f));
+            float c = Mathf.Cos(tilt * Mathf.Deg2Rad), s = Mathf.Sin(tilt * Mathf.Deg2Rad);
+            var points = new Vector2[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                float a = fromDegrees * Mathf.Deg2Rad + span * i / n;
+                Vector2 l = new Vector2(Mathf.Cos(a) * radii.x, Mathf.Sin(a) * radii.y);
+                points[i] = centre + new Vector2(l.x * c - l.y * s, l.x * s + l.y * c);
+            }
+            return points;
+        }
+
+        /// <summary>Splits a polyline where it passes within radius of a point (to leave a way through).</summary>
+        static List<Vector2[]> CutAround(Vector2[] points, Vector2 centre, float radius)
+        {
+            var pieces = new List<Vector2[]>();
+            var current = new List<Vector2>();
+            foreach (var p in points)
+            {
+                if (Vector2.Distance(p, centre) < radius)
+                {
+                    if (current.Count >= 2) pieces.Add(current.ToArray());
+                    current.Clear();
+                }
+                else current.Add(p);
+            }
+            if (current.Count >= 2) pieces.Add(current.ToArray());
+            return pieces;
+        }
+
+        /// <summary>Catmull-Rom through the keys.</summary>
+        static Vector2[] Smooth(Vector2[] keys, int perSegment)
+        {
+            var points = new List<Vector2>();
+            for (int i = 0; i < keys.Length - 1; i++)
+            {
+                Vector2 p0 = keys[Mathf.Max(0, i - 1)], p1 = keys[i], p2 = keys[i + 1], p3 = keys[Mathf.Min(keys.Length - 1, i + 2)];
+                for (int j = 0; j < perSegment; j++)
+                {
+                    float t = j / (float)perSegment, t2 = t * t, t3 = t2 * t;
+                    points.Add(.5f * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3));
+                }
+            }
+            points.Add(keys[^1]);
+            return points.ToArray();
+        }
+
+        /// <summary>A closed Catmull-Rom loop through the keys (the last point doesn't repeat the first).</summary>
+        static Vector2[] SmoothClosed(Vector2[] keys, int perSegment)
+        {
+            int n = keys.Length;
+            var points = new Vector2[n * perSegment];
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 p0 = keys[(i + n - 1) % n], p1 = keys[i], p2 = keys[(i + 1) % n], p3 = keys[(i + 2) % n];
+                for (int j = 0; j < perSegment; j++)
+                {
+                    float t = j / (float)perSegment, t2 = t * t, t3 = t2 * t;
+                    points[i * perSegment + j] = .5f * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+                }
+            }
+            return points;
+        }
+
+        static bool SegmentsCross(Vector2 a, Vector2 b, Vector2 c, Vector2 d, out Vector2 at)
+        {
+            at = default;
+            Vector2 r = b - a, q = d - c;
+            float denominator = r.x * q.y - r.y * q.x;
+            if (Mathf.Abs(denominator) < 1e-6f) return false;
+            float t = ((c.x - a.x) * q.y - (c.y - a.y) * q.x) / denominator, u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / denominator;
+            if (t < 0 || t > 1 || u < 0 || u > 1) return false;
+            at = a + r * t;
+            return true;
+        }
+
+        static float DistanceToPolyline(Vector2[] points, Vector2 q)
+        {
+            float best = float.MaxValue;
+            for (int i = 1; i < points.Length; i++)
+            {
+                Vector2 a = points[i - 1], ab = points[i] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude));
+                best = Mathf.Min(best, Vector2.Distance(q, a + ab * t));
+            }
+            return best;
+        }
+
+        static float PolylineLength(Vector2[] points)
+        {
+            float length = 0;
+            for (int i = 1; i < points.Length; i++) length += Vector2.Distance(points[i], points[i - 1]);
+            return length;
+        }
+
+        static (Vector2 point, Vector2 tangent) Sample(Vector2[] points, float s)
+        {
+            for (int i = 1; i < points.Length; i++)
+            {
+                float seg = Vector2.Distance(points[i], points[i - 1]);
+                if (s <= seg || i == points.Length - 1)
+                    return (Vector2.Lerp(points[i - 1], points[i], Mathf.Clamp01(s / Mathf.Max(1e-5f, seg))), (points[i] - points[i - 1]).normalized);
+                s -= seg;
+            }
+            return (points[0], Vector2.up);
+        }
+
+        static void AddWalls(List<CircusPath.Wall> walls, Vector2[] points, float radius)
+        {
+            for (int i = 1; i < points.Length; i++) walls.Add(new CircusPath.Wall { a = points[i - 1], b = points[i], radius = radius });
+        }
+
+        /// <summary>An iron arch over a doorway in the hedge, on the garden side. inward points into the garden.</summary>
+        static void IronGate(Transform parent, Vector2 door, Vector2 inward, float floor, Materials m)
+        {
+            Vector3 n = Flat(inward, 0), side = Vector3.Cross(Vector3.up, n);
+            Vector3 origin = Flat(door, floor) + n * .3f;
+            float hw = doorWidth * .5f + .15f, springing = doorHeight - .1f;
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Vector3 foot = origin + side * hw * s;
+                Strut(parent, foot, foot + Vector3.up * springing, .09f, m.iron);
+                Prop("Gate Finial", PrimitiveType.Sphere, parent, foot + Vector3.up * (springing + .1f), Vector3.one * .22f, m.iron);
+            }
+            Vector3 previous = origin + side * hw + Vector3.up * springing;
+            for (int i = 1; i <= 14; i++)
+            {
+                float a = i / 14f * Mathf.PI;
+                Vector3 p = origin + side * Mathf.Cos(a) * hw + Vector3.up * (springing + Mathf.Sin(a) * hw * .55f);
+                Strut(parent, previous, p, .07f, m.iron);
+                // Curls hanging inside the arch.
+                if (i % 3 == 0) Strut(parent, p, p + Vector3.down * .35f + side * Mathf.Cos(a) * -.15f, .03f, m.iron);
+                previous = p;
+            }
+        }
+
+        /// <summary>A plank deck at path level with arched iron railings and four lamp posts.</summary>
+        static void IronBridge(Transform parent, Vector2 centre, float floor, Materials m, List<CircusPath.Wall> walls, float body, List<GardenMeshes.LightPool> pools)
+        {
+            const float halfLength = 1.9f, halfWidth = 2.3f;
+            var t = new GameObject("Iron Bridge").transform;
+            t.SetParent(parent, false);
+            t.localPosition = Flat(centre, floor);
+            Prop("Deck", PrimitiveType.Cube, t, new Vector3(0, .06f, 0), new Vector3(halfWidth * 2 + .2f, .14f, halfLength * 2 + .6f), m.oldWood);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                float x = s * halfWidth;
+                Vector3 Rail(float u, float rise, float baseHeight) => new Vector3(x, baseHeight + rise * Mathf.Sin(Mathf.PI * u), (u * 2 - 1) * halfLength);
+                const int steps = 12;
+                for (int i = 0; i < steps; i++)
+                {
+                    float u0 = i / (float)steps, u1 = (i + 1) / (float)steps;
+                    Strut(t, Rail(u0, .7f, 1.05f), Rail(u1, .7f, 1.05f), .055f, m.iron);
+                    Strut(t, Rail(u0, .45f, .45f), Rail(u1, .45f, .45f), .035f, m.iron);
+                    if (i > 0) Strut(t, new Vector3(x, .12f, (u0 * 2 - 1) * halfLength), Rail(u0, .7f, 1.05f), .025f, m.iron);
+                }
+                foreach (float e in new[] { -1f, 1f })
+                {
+                    Vector3 foot = new Vector3(x, 0, e * (halfLength + .15f));
+                    Strut(t, foot, foot + Vector3.up * 2.5f, .07f, m.iron);
+                    Prop("Lamp", PrimitiveType.Sphere, t, foot + Vector3.up * 2.7f, Vector3.one * .38f, m.lamp);
+                    pools.Add(new GardenMeshes.LightPool { position = centre + new Vector2(foot.x, foot.z), radius = 2.2f, color = new Color(1f, .7f, .35f) * .22f });
+                }
+                walls.Add(new CircusPath.Wall { a = centre + new Vector2(x, -halfLength - .2f), b = centre + new Vector2(x, halfLength + .2f), radius = body + .1f });
+            }
+            PointLight("Bridge Lamps", t, new Vector3(0, 2.7f, halfLength), new Color(1f, .75f, .45f), 7, 7);
+            PointLight("Bridge Lamps", t, new Vector3(0, 2.7f, -halfLength), new Color(1f, .75f, .45f), 7, 7);
         }
 
         // ------------------------------------------------------------------ tightrope and lights
@@ -1298,8 +2535,9 @@ namespace ABA.Circus.EditorTools
         {
             public readonly Material canvas, stands, sawdust, curb, ringFloor, bulb, planks, gold, iron, redPaint, rope, streamer, streak, drum, blueBall;
             public readonly Material confetti, ringTeal;
-            public readonly Material velvet, pinkGlow, oldWood, rag, root, web, bottle, felt, nastyFelt, placeholderGreen;
-            public readonly Material sketchFill, sketchInk, sketchMarks, sketchShadow, paperGround, paperWall;
+            public readonly Material velvet, pinkGlow, oldWood, rag, root, web, bottle, felt, nastyFelt, silk, tendril, cocoon;
+            public readonly Material hedge, lawn, gravel, water, foliage, blueFlower, whiteFlower, pumpkin, bark, blossom, glow, moon, glassPink, glassBlue, stone, lamp, night, plant, spray, firefly, ornament;
+            public readonly Material sketchFill, sketchInk, sketchMarks, paperGround, paperWall, paperScraps, paperTiles, flake, veil, nightVeil;
 
             public Materials()
             {
@@ -1340,20 +2578,99 @@ namespace ABA.Circus.EditorTools
                 felt = AssetDatabase.LoadAssetAtPath<Material>(FeltMaterialPath);
                 nastyFelt = NastyFelt();
                 var pencil = new Color(.3f, .3f, .32f);
-                sketchFill = Sketch("Circus_SketchTree", new Color(.9f, .9f, .89f), pencil, 1.1f, 0, .03f, false, CullMode.Back);
-                sketchInk = Sketch("Circus_SketchLines", new Color(.9f, .9f, .89f), pencil, 0, 0, 0, true, CullMode.Back);
+                // Wire trees: warm brown, outlined darker.
+                var wire = new Color(.6f, .48f, .38f);
+                sketchFill = Sketch("Circus_SketchTree", wire, new Color(.3f, .22f, .17f), 1.1f, 0, .03f, false, CullMode.Back);
+                sketchInk = Sketch("Circus_SketchLines", wire, new Color(.24f, .17f, .13f), 0, 0, 0, true, CullMode.Back);
                 sketchMarks = Sketch("Circus_SketchMarks", pencil, pencil, 0, 0, 0, false, CullMode.Off);
-                sketchShadow = Sketch("Circus_SketchShadow", Color.white, pencil, 0, .62f, 0, false, CullMode.Back);
                 paperGround = Sketch("Circus_Paper", Color.white, pencil, 0, 0, .025f, false, CullMode.Back);
                 paperWall = Sketch("Circus_PaperWall", Color.white, pencil, 0, 0, 0, false, CullMode.Back);
                 // Paper stays pure white, even while the tent's dark fog is still on (looking out of the tunnel).
                 paperWall.SetFloat("_Fog", 0);
                 paperGround.SetFloat("_Fog", 0);
-                placeholderGreen = Lit("Circus_PlaceholderGreen", new Color(.1f, .2f, .13f), null, 1, .05f);
+                // Coloured by their vertices: drifting paper scraps (both sides) and floor tiles.
+                paperScraps = Sketch("Circus_PaperScraps", Color.white, pencil, 0, 0, .04f, false, CullMode.Off);
+                paperScraps.SetFloat("_Flutter", .12f);
+                paperTiles = Sketch("Circus_PaperTiles", Color.white, pencil, 0, 0, .06f, false, CullMode.Back);
+                // Flakes peeling off as the world dissolves (SketchDissolve's particles).
+                flake = Asset("Circus_Flake");
+                flake.shader = Shader.Find(FlakeShader) ?? throw new InvalidOperationException("Shader " + FlakeShader + " not found (does it compile?)");
+                flake.SetColor("_Ink", pencil);
+                EditorUtility.SetDirty(flake);
+                // The white light at the end of the pretty tunnel (MouthVeil).
+                // Spider silk choking the nasty tunnels (TunnelWebs, and the barrier webs). Tuned per renderer
+                // by WebTear (the tear, and the cold glow at the tunnel's far end).
+                silk = Asset("Circus_Web");
+                silk.shader = Shader.Find(WebShader) ?? throw new InvalidOperationException("Shader " + WebShader + " not found (does it compile?)");
+                silk.SetColor("_Color", new Color(.72f, .7f, .68f));
+                silk.SetColor("_DeepColor", new Color(.035f, .03f, .032f));
+                silk.SetFloat("_Falloff", 13);
+                silk.SetFloat("_Opacity", 1);
+                silk.SetFloat("_Sheen", .8f);
+                silk.SetFloat("_Sway", .05f);
+                silk.SetColor("_GlowColor", new Color(.22f, .32f, .6f));
+                silk.SetFloat("_NearFade", 3);
+                EditorUtility.SetDirty(silk);
+                // Black, wet-looking root tendrils, and grubby silk cocoons.
+                tendril = Lit("Circus_Tendril", new Color(.03f, .022f, .016f), null, 1, .06f);
+                cocoon = Lit("Circus_Cocoon", new Color(.5f, .47f, .42f), rag.GetTexture("_BaseMap") as Texture2D, 1, .12f);
+                veil = Asset("Circus_MouthVeil");
+                veil.shader = Shader.Find(VeilShader) ?? throw new InvalidOperationException("Shader " + VeilShader + " not found (does it compile?)");
+                veil.SetColor("_Color", Color.white);
+                EditorUtility.SetDirty(veil);
+                // The darkness at the end of the tunnels into the garden (MouthVeil).
+                nightVeil = Asset("Circus_MouthVeilDark");
+                nightVeil.shader = veil.shader;
+                nightVeil.SetColor("_Color", new Color(.018f, .022f, .012f));
+                EditorUtility.SetDirty(nightVeil);
+                var hedgeArt = CircusTextures.Hedge();
+                hedge = Lit("Circus_Hedge", Color.white, hedgeArt, 1, .08f);
+                lawn = Lit("Circus_Lawn", new Color(.62f, .66f, .64f), CircusTextures.Lawn(), 1, .05f);
+                lawn.SetTextureScale("_BaseMap", new Vector2(45, 50));   // one cube about 90 x 100 units
+                gravel = Lit("Circus_Gravel", Color.white, CircusTextures.Gravel(), 1, .1f);
+                water = Lit("Circus_Water", new Color(.02f, .04f, .09f), null, 1, .96f);
+                foliage = Lit("Circus_Foliage", new Color(.7f, .8f, .7f), hedgeArt, 1, .05f);
+                foliage.SetFloat("_Cull", (float)CullMode.Off);
+                blueFlower = Glowing("Circus_BlueFlower", new Color(.25f, .4f, 1f), new Color(.18f, .35f, 1f) * 1.6f);
+                whiteFlower = Glowing("Circus_WhiteFlower", new Color(.95f, .95f, .9f), new Color(.85f, .9f, 1f) * 1.1f);
+                pumpkin = Lit("Circus_Pumpkin", Color.white, CircusTextures.Pumpkin(), 1, .35f);
+                pumpkin.EnableKeyword("_EMISSION");
+                pumpkin.SetTexture("_EmissionMap", CircusTextures.PumpkinGlow());
+                pumpkin.SetColor("_EmissionColor", Color.white * 2.2f);
+                pumpkin.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                bark = Lit("Circus_Bark", new Color(.6f, .55f, .5f), CircusTextures.Root(), 1, .05f);
+                var blossomArt = CircusTextures.Blossom();
+                blossom = Lit("Circus_Blossom", Color.white, blossomArt, 1, .1f);
+                blossom.EnableKeyword("_EMISSION");   // the red flowers catch the lantern light
+                blossom.SetTexture("_EmissionMap", blossomArt);
+                blossom.SetColor("_EmissionColor", new Color(.95f, .4f, .55f));
+                blossom.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                glow = GlowMaterial("Circus_LanternGlow", Color.white, 0, 1, 2.2f, 0);
+                moon = GlowMaterial("Circus_Moon", new Color(1f, .96f, .84f) * 1.7f, .42f, .45f, 3, .35f);
+                glassPink = Emissive("Circus_GlassPink", new Color(1f, .45f, .75f), 1.15f);
+                glassBlue = Emissive("Circus_GlassBlue", new Color(.35f, .58f, 1f), 1.15f);
+                stone = Lit("Circus_Stone", new Color(.85f, .83f, .8f), CircusTextures.Stone(), 1, .15f);
+                lamp = Emissive("Circus_Lamp", new Color(1f, .82f, .55f), 2.4f);
+                plant = Asset("Circus_GardenPlants");
+                plant.shader = Shader.Find("ABA/Circus/Plant") ?? throw new InvalidOperationException("Shader ABA/Circus/Plant not found (does it compile?)");
+                plant.SetFloat("_GlowStrength", 1.5f);
+                plant.SetFloat("_Sway", .12f);
+                EditorUtility.SetDirty(plant);
+                spray = GlowMaterial("Circus_FountainSpray", new Color(.55f, .8f, 1f) * 1.4f, .25f, .8f, 2, 0);
+                // Christmas decorations on the firs: shiny baubles, tinsel, twinkling lights, star toppers.
+                ornament = Asset("Circus_Ornament");
+                ornament.shader = Shader.Find(OrnamentShader) ?? throw new InvalidOperationException("Shader " + OrnamentShader + " not found (does it compile?)");
+                ornament.SetFloat("_GlowStrength", 1.4f);
+                EditorUtility.SetDirty(ornament);
+                firefly = GlowMaterial("Circus_Firefly", new Color(.85f, 1f, .4f) * 2.2f, .18f, .9f, 2.4f, 0);
+                night = Asset("Circus_NightBackdrop");   // the garden's sky colour, with no fog over it
+                night.shader = Shader.Find("ABA/Circus/Night") ?? throw new InvalidOperationException("Shader ABA/Circus/Night not found (does it compile?)");
+                night.SetColor("_Color", GardenSky);
+                EditorUtility.SetDirty(night);
                 AssetDatabase.SaveAssets();
             }
 
-            /// <summary>The felt tunnel shader, repainted grimy: dark earth near, moss in the middle, a sickly yellow-green glow far off.</summary>
+            /// <summary>The felt tunnel shader, repainted grimy: dark brown near, ash grey in the middle, a cold blue glimmer far off.</summary>
             static Material NastyFelt()
             {
                 EnsureFolder();
@@ -1367,15 +2684,15 @@ namespace ABA.Circus.EditorTools
                     AssetDatabase.CreateAsset(m, path);
                 }
                 m.shader = shader;
-                m.SetColor("_Crease", new Color(.02f, .016f, .008f));
-                m.SetColor("_Cobalt", new Color(.13f, .09f, .05f));
-                m.SetColor("_Teal", new Color(.12f, .13f, .07f));
-                m.SetColor("_Violet", new Color(.2f, .22f, .09f));
-                m.SetColor("_Lavender", new Color(.3f, .27f, .13f));
-                m.SetColor("_Far", new Color(.52f, .58f, .22f));
-                m.SetColor("_GlowColor", new Color(.55f, .62f, .18f));
-                m.SetFloat("_GlowStrength", .55f);
-                m.SetFloat("_Exposure", .9f);
+                m.SetColor("_Crease", new Color(.012f, .01f, .009f));
+                m.SetColor("_Cobalt", new Color(.12f, .095f, .075f));
+                m.SetColor("_Teal", new Color(.1f, .09f, .085f));
+                m.SetColor("_Violet", new Color(.12f, .11f, .115f));
+                m.SetColor("_Lavender", new Color(.19f, .175f, .17f));
+                m.SetColor("_Far", new Color(.3f, .36f, .5f));
+                m.SetColor("_GlowColor", new Color(.42f, .55f, .85f));
+                m.SetFloat("_GlowStrength", .5f);
+                m.SetFloat("_Exposure", .95f);
                 m.SetFloat("_NearDistance", 5);
                 m.SetFloat("_MidDistance", 14);
                 m.SetFloat("_FarDistance", 26);
@@ -1420,6 +2737,33 @@ namespace ABA.Circus.EditorTools
                 m.doubleSidedGI = false;
                 m.DisableKeyword("_EMISSION");
                 m.SetColor("_EmissionColor", Color.black);
+                EditorUtility.SetDirty(m);
+                return m;
+            }
+
+            /// <summary>Lit, and glowing a little by itself (the garden's flowers).</summary>
+            static Material Glowing(string name, Color color, Color emission)
+            {
+                var m = Lit(name, color, null, 1, .2f);
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", emission);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                EditorUtility.SetDirty(m);
+                return m;
+            }
+
+            /// <summary>Additive glow on quads (see CircusGlow.shader).</summary>
+            static Material GlowMaterial(string name, Color color, float core, float halo, float haloPower, float mottle)
+            {
+                var shader = Shader.Find(GlowShader);
+                if (!shader) throw new InvalidOperationException("Shader " + GlowShader + " not found (does it compile?)");
+                var m = Asset(name);
+                m.shader = shader;
+                m.SetColor("_Color", color);
+                m.SetFloat("_Core", core);
+                m.SetFloat("_Halo", halo);
+                m.SetFloat("_HaloPower", haloPower);
+                m.SetFloat("_Mottle", mottle);
                 EditorUtility.SetDirty(m);
                 return m;
             }
@@ -1475,14 +2819,14 @@ namespace ABA.Circus.EditorTools
             float y = course.InverseTransformPoint(start).y;
 
             var atmosphere = UnityEngine.Object.FindAnyObjectByType<CircusAtmosphere>();
-            var pencilShadow = UnityEngine.Object.FindAnyObjectByType<SketchShadow>();
+            var veils = UnityEngine.Object.FindObjectsByType<MouthVeil>(FindObjectsSortMode.None);
             void Refresh()
             {
                 director.Snap();
                 if (atmosphere) atmosphere.Apply();
-                if (pencilShadow) pencilShadow.Follow();
                 if (spot) spot.Snap();
                 foreach (var t in tunnels) t.UpdateContactShadow();
+                foreach (var v in veils) v.Apply();
             }
             void Place(Vector2 p, float heading)
             {
@@ -1526,20 +2870,56 @@ namespace ABA.Circus.EditorTools
             OnRoute("Nasty connector", 12);
             Render(cam, Path.Combine(directory, "11_nasty_connector.png"));
             var prettyRegion = Array.Find(path.regions, x => x.name == "Pretty tunnel");
-            OnRoute("Pretty tunnel", prettyRegion.tunnelSpan.y - prettyRegion.tunnelSpan.x - 7);
-            Render(cam, Path.Combine(directory, "12_pretty_tunnel_exit.png"));
+            // The white end: solid from far, opening only as the elephant gets close.
+            foreach (var (back, label) in new[] { (22f, "a"), (14f, "b"), (9f, "c"), (5f, "d") })
+            {
+                OnRoute("Pretty tunnel", prettyRegion.tunnelSpan.y - prettyRegion.tunnelSpan.x - back);
+                Render(cam, Path.Combine(directory, $"12{label}_pretty_tunnel_end_{back:F0}.png"));
+            }
+            // Along the End of the World's path: complete, coming apart, nearly gone, the far mouth.
             Place(new Vector2(-BranchX, 98), 0);
             Render(cam, Path.Combine(directory, "13_world_arrive.png"));
-            Place(new Vector2(-28, 107), -35);
+            Place(new Vector2(-50, 122), -60);
             Render(cam, Path.Combine(directory, "14_world_trees.png"));
-            Place(new Vector2(-39, 119), -55);
+            Place(new Vector2(-108, 158), -20);
             Render(cam, Path.Combine(directory, "15_world_edge.png"));
-            Place(new Vector2(-23, 111.5f), 90);
+            Place(new Vector2(-52, 194), 110);
             Render(cam, Path.Combine(directory, "16_world_to_connector.png"));
-            Place(new Vector2(-27, 110), 165);
+            Place(new Vector2(-30, 109), 180);
             Render(cam, Path.Combine(directory, "17_world_look_back.png"));
-            Place(new Vector2(BranchX, 104), 0);
-            Render(cam, Path.Combine(directory, "18_garden_placeholder.png"));
+            var reveal = UnityEngine.Object.FindAnyObjectByType<GardenReveal>();
+            foreach (var ps in UnityEngine.Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Exclude)) ps.Simulate(8, true, true);
+            Place(new Vector2(BranchX, 94.8f), 0);
+            Render(cam, Path.Combine(directory, "18_garden_arrive.png"));
+            // Walking in under the pergola: the canopy should stay a fringe at the top of the view.
+            foreach (var (z, label) in new[] { (97f, "a"), (99.5f, "b"), (102f, "c"), (104f, "d") })
+            {
+                Place(new Vector2(30.2f, z), 0);
+                Render(cam, Path.Combine(directory, $"18{label}_garden_under_pergola.png"));
+            }
+            Place(new Vector2(30.4f, 103.4f), 25);
+            Render(cam, Path.Combine(directory, "19_garden_bridge.png"));
+            // At the fork past the bridge, turned toward the fountain path: its mouth should be open.
+            Place(new Vector2(30.6f, 103.2f), 70);
+            Render(cam, Path.Combine(directory, "19b_garden_fork_to_plaza.png"));
+            Place(new Vector2(31.4f, 108.6f), 240);
+            Render(cam, Path.Combine(directory, "19c_garden_fork_to_side_path.png"));
+            Place(new Vector2(38.4f, 117.2f), 88);
+            Render(cam, Path.Combine(directory, "20_garden_trunk.png"));
+            Place(new Vector2(HeadCenter.x, 128), 0);
+            Render(cam, Path.Combine(directory, "21_garden_eyes.png"));
+            Place(new Vector2(41.4f, 128.6f), -80);
+            Render(cam, Path.Combine(directory, "22_garden_ear.png"));
+            Place(new Vector2(PlazaCenter.x - 7.5f, PlazaCenter.y - 2), 70);
+            Render(cam, Path.Combine(directory, "23_garden_plaza.png"));
+            Place(new Vector2(HeadCenter.x, 138), 180);
+            Render(cam, Path.Combine(directory, "24_garden_look_back.png"));
+            Place(RevealTrigger, 0);
+            reveal.Pose(.4f);
+            Render(cam, Path.Combine(directory, "25_garden_reveal_rising.png"));
+            Place(RevealTrigger, 0);
+            reveal.Pose(1);
+            Render(cam, Path.Combine(directory, "26_garden_reveal.png"));
 
             // Overviews: inside the tent, and the whole layout from above.
             Place(new Vector2(0, 20), 0);
@@ -1549,19 +2929,19 @@ namespace ABA.Circus.EditorTools
             overview.fieldOfView = 60;
             overview.transform.position = course.TransformPoint(new Vector3(-21, 4, -10));
             overview.transform.rotation = Quaternion.LookRotation(course.TransformPoint(new Vector3(0, -6, 30)) - overview.transform.position);
-            Render(overview, Path.Combine(directory, "19_overview_tent.png"));
+            Render(overview, Path.Combine(directory, "27_overview_tent.png"));
             bool fog = RenderSettings.fog;
             RenderSettings.fog = false;
             overview.farClipPlane = 600;
             overview.transform.position = course.TransformPoint(new Vector3(0, 150, 10));
             overview.transform.rotation = Quaternion.LookRotation(course.TransformPoint(new Vector3(0, 0, 72)) - overview.transform.position);
-            Render(overview, Path.Combine(directory, "20_overview_layout.png"));
+            Render(overview, Path.Combine(directory, "28_overview_layout.png"));
             // The End of the World from above and behind (inside the paper box), fog off to show the layout.
-            Place(new Vector2(-26, 104), -30);
-            overview.transform.position = course.TransformPoint(new Vector3(-18, y + 28, 95));
-            overview.transform.rotation = Quaternion.LookRotation(course.TransformPoint(new Vector3(-36, y, 120)) - overview.transform.position);
+            Place(new Vector2(-60, 140), -30);
+            overview.transform.position = course.TransformPoint(new Vector3(-20, y + 75, 96));
+            overview.transform.rotation = Quaternion.LookRotation(course.TransformPoint(new Vector3(-72, y, 158)) - overview.transform.position);
             overview.backgroundColor = Color.white;
-            Render(overview, Path.Combine(directory, "21_overview_world.png"));
+            Render(overview, Path.Combine(directory, "29_overview_world.png"));
             RenderSettings.fog = fog;
             UnityEngine.Object.DestroyImmediate(overview.gameObject);
 

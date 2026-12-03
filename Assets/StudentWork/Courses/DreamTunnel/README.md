@@ -16,7 +16,7 @@ assets from the film are used.
 
 Open `Assets/StudentWork/Scenes/ABA_Tunnel.unity` and press Play. Controls work as in `ABA_P2`:
 left hand moves the elephant forward, lean steers. The temporary keyboard drive in the editor
-works too: W/S, A/D, Shift, R.
+works too: W/S, A/D, Shift to run, hold F to go three times as fast, R to go back to the start.
 
 ## Layout and camera
 

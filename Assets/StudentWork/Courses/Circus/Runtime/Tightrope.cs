@@ -276,12 +276,20 @@ namespace ABA.Circus
             if (fallTimer >= fallSeconds) ResetToStart();
         }
 
-        void ResetToStart()
+        /// <summary>Forget the rope: stop any balance, wind or fall, without moving the elephant
+        /// (for jumping it somewhere else on the course).</summary>
+        public void Cancel()
         {
             Falling = false;
             OnRope = false;
             Drift = Roll = setYaw = baseYaw = push = 0;
             WindState = Wind.Calm;
+            fadeIn = 0;
+        }
+
+        void ResetToStart()
+        {
+            Cancel();
             travelRoot.SetPositionAndRotation(startPosition, startRotation);
             if (locomotion) locomotion.StopMotion();
             if (director) director.Snap();

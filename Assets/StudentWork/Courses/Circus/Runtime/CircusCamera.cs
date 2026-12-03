@@ -24,7 +24,6 @@ namespace ABA.Circus
 
         float chaseHeading;
         CircusPath.Region routeRegion;
-        float routeProgress;
         float routeDirection;
         bool hasRouteDirection;
         bool hasHeading, hasPose;
@@ -53,8 +52,10 @@ namespace ABA.Circus
             float yaw = Mathf.DeltaAngle(course.eulerAngles.y, travelRoot.eulerAngles.y);
             float dt = snap ? 1 : Time.deltaTime;
 
-            if (!hasHeading || snap) { chaseHeading = yaw; hasHeading = true; }
-            chaseHeading = Mathf.LerpAngle(chaseHeading, yaw, 1 - Mathf.Exp(-chaseTurn * dt));
+            // A fixed-heading chase region doesn't turn with the elephant (it eases onto the area's yaw).
+            float heading = r.camera == CircusPath.CameraMode.Chase && r.fixedHeading ? r.yaw : yaw;
+            if (!hasHeading || snap) { chaseHeading = heading; hasHeading = true; }
+            chaseHeading = Mathf.LerpAngle(chaseHeading, heading, 1 - Mathf.Exp(-chaseTurn * dt));
 
             Vector2 cam, look;
             float raise = 0;
@@ -74,15 +75,15 @@ namespace ABA.Circus
                     if (routeRegion != r || !hasRouteDirection || snap)
                     {
                         routeRegion = r;
-                        routeProgress = s;
                         routeDirection = Mathf.Abs(Mathf.DeltaAngle(yaw, CircusPath.Heading(tangent))) > 90 ? -1 : 1;
                         hasRouteDirection = true;
                     }
-                    else if (Mathf.Abs(s - routeProgress) > .05f)
-                    {
-                        routeDirection = Mathf.Sign(s - routeProgress);
-                        routeProgress = s;
-                    }
+                    // Stay behind the way the elephant faces: backing up (or a nudge, or tracking
+                    // jitter) mustn't swing the camera round in front of it. Only once it has clearly
+                    // turned round (well past sideways, so a wobble near 90 degrees doesn't flip it) does
+                    // the camera go to the other end.
+                    else if (Mathf.Abs(Mathf.DeltaAngle(yaw, CircusPath.Heading(tangent * routeDirection))) > 120)
+                        routeDirection = -routeDirection;
                     path.Sample(r, s - routeDirection * r.cameraBack, out Vector2 behind, out Vector2 tb);
                     path.Sample(r, s + routeDirection * r.lookAhead, out Vector2 ahead, out Vector2 ta);
                     cam = behind + CircusPath.Right(tb) * d * r.sideFollow;
@@ -103,6 +104,14 @@ namespace ABA.Circus
                         raise = Vector2.Distance(cam, inside) * .45f;
                         cam = inside;
                     }
+                    if (r.cameraKeepOut != null)
+                        foreach (var box in r.cameraKeepOut)
+                            if (Enters(p, cam, box, out float enter))
+                            {
+                                Vector2 pulled = Vector2.Lerp(p, cam, enter);
+                                raise += Vector2.Distance(cam, pulled) * .45f;
+                                cam = pulled;
+                            }
                     break;
                 }
             }
@@ -126,6 +135,31 @@ namespace ABA.Circus
                 targetCamera.fieldOfView = Mathf.Lerp(targetCamera.fieldOfView, r.fieldOfView, blend);
             }
             t.SetPositionAndRotation(position, rotation);
+        }
+
+        /// <summary>
+        /// Where (0..1 along from -> to) the segment first enters the box, for a segment that starts
+        /// outside it. False if it never does.
+        /// </summary>
+        static bool Enters(Vector2 from, Vector2 to, Rect box, out float enter)
+        {
+            enter = 0;
+            if (box.Contains(from)) return false;
+            float t0 = 0, t1 = 1;
+            Vector2 d = to - from;
+            for (int axis = 0; axis < 2; axis++)
+            {
+                float o = from[axis], v = d[axis];
+                float lo = axis == 0 ? box.xMin : box.yMin, hi = axis == 0 ? box.xMax : box.yMax;
+                if (Mathf.Abs(v) < 1e-6f) { if (o < lo || o > hi) return false; continue; }
+                float a = (lo - o) / v, b = (hi - o) / v;
+                if (a > b) (a, b) = (b, a);
+                t0 = Mathf.Max(t0, a);
+                t1 = Mathf.Min(t1, b);
+                if (t0 > t1) return false;
+            }
+            enter = t0;
+            return true;
         }
     }
 }

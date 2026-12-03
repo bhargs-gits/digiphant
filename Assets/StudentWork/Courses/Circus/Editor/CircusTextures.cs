@@ -162,7 +162,159 @@ namespace ABA.Circus.EditorTools
             return c * (.85f + .15f * Hash(Mathf.Floor(u * 128), Mathf.Floor(v * 256)));
         });
 
+        // ------------------------------------------------------------------ the night garden
+
+        /// <summary>Clipped hedge: overlapping small leaves, each lit along one side, dark gaps between.</summary>
+        public static Texture2D Hedge() => Make("Hedge", 1024, 1024, true, (u, v) =>
+        {
+            Worley(u, v, 40, out float f1, out float f2, out float id, out Vector2 toCentre);
+            float leaf = Mathf.Clamp01((f2 - f1) * 6);                           // 0 at the edges between leaves
+            float shade = .55f + .45f * Mathf.Clamp01(.5f + Vector2.Dot(toCentre.normalized, new Vector2(.6f, .8f)) * f1 * 3);
+            Color dark = new Color(.03f, .08f, .04f), mid = new Color(.09f, .22f, .09f), light = new Color(.22f, .42f, .17f);
+            Color c = Color.Lerp(mid, light, id * .6f + Fbm(u, v, 6, 3) * .4f) * shade;
+            c = Color.Lerp(dark, c, Smooth(0, .35f, leaf));
+            c *= .75f + .45f * Fbm(u, v, 3, 3);                                    // clumps
+            return c;
+        });
+
+        /// <summary>Lawn: fine blades in two directions over soft patches.</summary>
+        public static Texture2D Lawn() => Make("Lawn", 1024, 1024, true, (u, v) =>
+        {
+            float blades = ValueNoise(u, v, 380, 34) * .6f + ValueNoise(u + .37f, v, 260, 22) * .4f;
+            float patches = Fbm(u, v, 4, 4);
+            Color c = Color.Lerp(new Color(.05f, .12f, .05f), new Color(.16f, .3f, .12f), blades * .7f + patches * .3f);
+            float clover = Mathf.Clamp01(Fbm(u + .5f, v + .2f, 9, 2) * 3 - 1.7f);
+            return Color.Lerp(c, new Color(.1f, .26f, .1f), clover * .6f);
+        });
+
+        /// <summary>Pale gravel: rounded pebbles of a few stone colours, shaded, with dark gaps.</summary>
+        public static Texture2D Gravel() => Make("Gravel", 1024, 1024, true, (u, v) =>
+        {
+            Worley(u, v, 70, out float f1, out float f2, out float id, out Vector2 toCentre);
+            float edge = Mathf.Clamp01((f2 - f1) * 9);
+            Color stone = Color.Lerp(Color.Lerp(new Color(.55f, .52f, .48f), new Color(.8f, .77f, .71f), id),
+                                     new Color(.62f, .55f, .5f), Mathf.Clamp01(Frac(id * 91.7f) * 3 - 2));
+            float lit = .75f + .35f * Mathf.Clamp01(Vector2.Dot(toCentre.normalized, new Vector2(.5f, .85f)) * f1 * 4 + .4f);
+            Color c = stone * lit * (.9f + .2f * ValueNoise(u, v, 300, 300));
+            return Color.Lerp(new Color(.18f, .17f, .15f), c, Smooth(0, .4f, edge));
+        });
+
+        /// <summary>Carved stone for urns, fountains and plinths: soft mottling, speckles and faint veins.</summary>
+        public static Texture2D Stone() => Make("Stone", 1024, 1024, true, (u, v) =>
+        {
+            float m = Fbm(u, v, 5, 5);
+            Color c = Color.Lerp(new Color(.42f, .41f, .4f), new Color(.68f, .66f, .62f), m);
+            float speck = Mathf.Clamp01(ValueNoise(u, v, 400, 400) * 4 - 3.2f);
+            float vein = 1 - Mathf.Clamp01(Mathf.Abs(Fbm(u + .3f, v, 3, 4) - .5f) * 40);
+            c = Color.Lerp(c, new Color(.3f, .29f, .28f), speck * .5f + vein * .25f);
+            return c * (.9f + .15f * ValueNoise(u, v, 60, 60));
+        });
+
+        /// <summary>Tree canopy: small dark leaves, heaped with clusters of red blossom.</summary>
+        public static Texture2D Blossom() => Make("Blossom", 1024, 1024, true, (u, v) =>
+        {
+            Worley(u, v, 34, out float f1, out float f2, out float id, out _);
+            Color c = Color.Lerp(new Color(.03f, .08f, .04f), new Color(.12f, .24f, .1f), id) * (.6f + .6f * Mathf.Clamp01((f2 - f1) * 6));
+            float cluster = Fbm(u, v, 6, 3);
+            Worley(u + .13f, v + .71f, 110, out float p1, out float p2, out float pid, out _);
+            float petal = Mathf.Clamp01((p2 - p1) * 10) * (1 - p1 * 3);
+            float red = Mathf.Clamp01(cluster * 2.4f - .95f) * Mathf.Clamp01(petal * 2);
+            Color bloom = Color.Lerp(new Color(.6f, .03f, .08f), new Color(1f, .25f, .3f), pid * .7f + petal * .3f);
+            return Color.Lerp(c, bloom, red);
+        });
+
+        // The carved face sits around u = 0.5 (eyes and a toothy grin). 1 inside a carving, else 0.
+        static float Carving(float u, float v)
+        {
+            float Tri(float cu, float cv, float s)
+            {
+                float x = Mathf.Abs(u - cu) / s, y = (v - cv) / s;
+                return y > -1 && y < 1 && x < (1 - y) * .5f ? 1 : 0;
+            }
+            float eyes = Mathf.Max(Tri(.44f, .6f, .055f), Tri(.56f, .6f, .055f));
+            float mouth = 0;
+            if (u > .39f && u < .61f)
+            {
+                float x = (u - .39f) / .22f;
+                float curve = .36f + .05f * Mathf.Pow(x * 2 - 1, 2);
+                float teeth = Mathf.Abs(Frac(x * 4) - .5f) * .05f;
+                if (v > curve + teeth && v < curve + .08f - teeth * .6f) mouth = 1;
+            }
+            return Mathf.Max(eyes, mouth);
+        }
+
+        /// <summary>Pumpkin skin: orange with darker ribs (U around, V bottom to top); the carving is dark.</summary>
+        public static Texture2D Pumpkin() => Make("Pumpkin", 512, 256, true, (u, v) =>
+        {
+            float rib = Mathf.Abs(Mathf.Cos(u * Mathf.PI * 8));
+            Color c = Color.Lerp(new Color(.45f, .14f, .02f), new Color(.85f, .38f, .06f), Mathf.Pow(rib, .5f));
+            c *= .85f + .15f * Hash(Mathf.Floor(u * 128), Mathf.Floor(v * 64));
+            return Color.Lerp(c, new Color(.2f, .08f, .01f), Carving(u, v));
+        });
+
+        /// <summary>Pumpkin glow (emission): candlelight through the carving, a faint warmth elsewhere.</summary>
+        public static Texture2D PumpkinGlow() => Make("PumpkinGlow", 512, 256, true, (u, v) =>
+            Color.Lerp(new Color(.12f, .04f, .0f), new Color(1f, .72f, .25f), Carving(u, v)));
+
         // ------------------------------------------------------------------ helpers
+
+        // Tileable value noise: a lattice of `fu` x `fv` random values (wrapping), smoothly interpolated.
+        static float ValueNoise(float u, float v, int fu, int fv)
+        {
+            float x = Frac(u) * fu, y = Frac(v) * fv;
+            int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+            float tx = x - x0, ty = y - y0;
+            tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+            float H(int i, int j) => IHash(((i % fu) + fu) % fu, ((j % fv) + fv) % fv, fu * 7919 + fv);
+            return Mathf.Lerp(Mathf.Lerp(H(x0, y0), H(x0 + 1, y0), tx), Mathf.Lerp(H(x0, y0 + 1), H(x0 + 1, y0 + 1), tx), ty);
+        }
+
+        // Integer hash to 0..1 (no precision trouble at large coordinates).
+        static float IHash(int x, int y, int salt)
+        {
+            unchecked
+            {
+                uint h = (uint)x * 374761393u + (uint)y * 668265263u + (uint)salt * 2246822519u;
+                h = (h ^ (h >> 13)) * 1274126177u;
+                h ^= h >> 16;
+                return (h & 0xFFFFFF) / 16777215f;
+            }
+        }
+
+        // Tileable fractal noise, 0..1.
+        static float Fbm(float u, float v, int frequency, int octaves)
+        {
+            float sum = 0, amp = .5f, norm = 0;
+            for (int o = 0; o < octaves; o++)
+            {
+                sum += ValueNoise(u + o * .17f, v + o * .31f, frequency, frequency) * amp;
+                norm += amp;
+                amp *= .5f;
+                frequency *= 2;
+            }
+            return sum / norm;
+        }
+
+        // Tileable cellular noise on an n x n grid of jittered points: distances to the nearest
+        // two (in cell units), the nearest one's random id (0..1) and the direction from it.
+        static void Worley(float u, float v, int n, out float f1, out float f2, out float id, out Vector2 fromCentre)
+        {
+            float x = Frac(u) * n, y = Frac(v) * n;
+            int cx = Mathf.FloorToInt(x), cy = Mathf.FloorToInt(y);
+            f1 = f2 = 9; id = 0; fromCentre = Vector2.zero;
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++)
+                {
+                    int gx = cx + i, gy = cy + j;
+                    int wx = ((gx % n) + n) % n, wy = ((gy % n) + n) % n;
+                    Vector2 point = new Vector2(gx + .15f + .7f * IHash(wx, wy, n * 3 + 1), gy + .15f + .7f * IHash(wx, wy, n * 3 + 2));
+                    Vector2 d = new Vector2(x, y) - point;
+                    float dist = d.magnitude;
+                    if (dist < f1) { f2 = f1; f1 = dist; id = IHash(wx, wy, n * 3 + 3); fromCentre = d; }
+                    else if (dist < f2) f2 = dist;
+                }
+        }
+
 
         // Shader-style smoothstep(edge0, edge1, x).
         static float Smooth(float edge0, float edge1, float x)

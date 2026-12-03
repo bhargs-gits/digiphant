@@ -31,10 +31,10 @@ Material:
     - _BreathSpeed: 0.55
     - _ContactStrength: 0.6
     - _EdgeLight: 0.12
-    - _Exposure: 0.9
+    - _Exposure: 0.95
     - _FarDistance: 26
     - _Fray: 0.2
-    - _GlowStrength: 0.55
+    - _GlowStrength: 0.5
     - _GrainScale: 24
     - _GrainStrength: 0.16
     - _MidDistance: 14
@@ -42,13 +42,13 @@ Material:
     - _NearDistance: 5
     - _SpeckleStrength: 0.6
     m_Colors:
-    - _Cobalt: {r: 0.13, g: 0.09, b: 0.05, a: 1}
+    - _Cobalt: {r: 0.12, g: 0.095, b: 0.075, a: 1}
     - _ContactShadow: {r: 0, g: 0, b: 0, a: 0}
-    - _Crease: {r: 0.02, g: 0.016, b: 0.008, a: 1}
-    - _Far: {r: 0.52, g: 0.58, b: 0.22, a: 1}
-    - _GlowColor: {r: 0.55, g: 0.62, b: 0.18, a: 1}
-    - _Lavender: {r: 0.3, g: 0.27, b: 0.13, a: 1}
-    - _Teal: {r: 0.12, g: 0.13, b: 0.07, a: 1}
-    - _Violet: {r: 0.2, g: 0.22, b: 0.09, a: 1}
+    - _Crease: {r: 0.012, g: 0.01, b: 0.009, a: 1}
+    - _Far: {r: 0.3, g: 0.36, b: 0.5, a: 1}
+    - _GlowColor: {r: 0.42, g: 0.55, b: 0.85, a: 1}
+    - _Lavender: {r: 0.19, g: 0.175, b: 0.17, a: 1}
+    - _Teal: {r: 0.1, g: 0.09, b: 0.085, a: 1}
+    - _Violet: {r: 0.12, g: 0.11, b: 0.115, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

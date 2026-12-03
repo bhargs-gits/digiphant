@@ -11,6 +11,7 @@ namespace ABA
     ///   S / Down arrow   backward
     ///   A, D / arrows    turn left / right
     ///   Space            raise the trunk high, then return it
+    ///   F (hold)         go faster: walking, running and backing up are all sped up
     ///   R                return to the starting position
     /// It attaches itself to the DigiPhant Controls object when Play starts, in any scene, and
     /// feeds the Test sliders. Pressing a key switches the input to Test sliders; switch back to
@@ -18,6 +19,8 @@ namespace ABA
     /// </summary>
     public class KeyboardDrive : MonoBehaviour
     {
+        const float BoostFactor = 3;
+
         DigiPhantLocomotion locomotion;
         DigiPhantController controller;
         BoneControl trunkControl;
@@ -26,6 +29,8 @@ namespace ABA
         static readonly float[] TrunkLiftAngles = { -88f, -9f, -19f, -10f, -9f, -42f, -70f };
         float lowerTrunkAt;
         bool trunkLifting;
+        bool boosting;
+        float walkSpeed, runSpeed, backwardSpeed;   // the speeds before boosting
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Attach()
@@ -54,7 +59,29 @@ namespace ABA
                         trunkControl = control;
                         break;
                     }
-            Debug.Log("Keyboard drive (temporary): W/S forward/back, A/D turn, Shift run, Space raises the trunk, R returns to start.");
+            Debug.Log("Keyboard drive (temporary): W/S forward/back, A/D turn, Shift run, Space raises the trunk, hold F to go faster, R returns to start.");
+        }
+
+        /// <summary>Scale the elephant's speeds up while F is held; put them back when it's released.</summary>
+        void Boost(bool on)
+        {
+            if (on == boosting || !locomotion) return;
+            boosting = on;
+            if (on)
+            {
+                walkSpeed = locomotion.walkSpeed;
+                runSpeed = locomotion.runSpeed;
+                backwardSpeed = locomotion.backwardSpeed;
+                locomotion.walkSpeed *= BoostFactor;
+                locomotion.runSpeed *= BoostFactor;
+                locomotion.backwardSpeed *= BoostFactor;
+            }
+            else
+            {
+                locomotion.walkSpeed = walkSpeed;
+                locomotion.runSpeed = runSpeed;
+                locomotion.backwardSpeed = backwardSpeed;
+            }
         }
 
         void Update()
@@ -110,6 +137,9 @@ namespace ABA
                 trunkLifting = true;
             }
 
+            // Works with body tracking too: it only scales the speeds.
+            Boost(keyboard.fKey.isPressed);
+
             if (keyboard.rKey.wasPressedThisFrame) locomotion.ResetPosition();
         }
 
@@ -121,7 +151,11 @@ namespace ABA
             trunkLifting = false;
         }
 
-        void OnDisable() => ClearTrunkLift();
+        void OnDisable()
+        {
+            Boost(false);
+            ClearTrunkLift();
+        }
     }
 }
 #endif

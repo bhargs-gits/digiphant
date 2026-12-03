@@ -40,6 +40,17 @@ namespace ABA.Circus
                     circusPath.gameObject.AddComponent<CircusWebBarriers>();
         }
 
+        /// <summary>Where along a nasty route its webs hang (TunnelWebs keeps its veils clear of them).</summary>
+        public static float[] GateDistances(CircusPath.Region route)
+        {
+            float firstGate = route.tunnelSpan.x + 1.5f;
+            float lastGate = route.tunnelSpan.y - 1.5f;
+            var gates = new float[WebsPerChannel];
+            for (int webIndex = 0; webIndex < WebsPerChannel; webIndex++)
+                gates[webIndex] = Mathf.Lerp(firstGate, lastGate, (webIndex + 1f) / (WebsPerChannel + 1f));
+            return gates;
+        }
+
         void Awake()
         {
             path = GetComponent<CircusPath>();
@@ -70,12 +81,14 @@ namespace ABA.Circus
 
                 Bounds elephantBounds = GetElephantBounds();
                 float stopOffset = Mathf.Max(.9f, elephantBounds.extents.magnitude * .55f);
-                float firstGate = route.tunnelSpan.x + 1.5f;
-                float lastGate = route.tunnelSpan.y - 1.5f;
-                for (int webIndex = 0; webIndex < WebsPerChannel; webIndex++)
+                // The tunnel's own silk (TunnelWebs) makes these thick tangles rather than flat webs:
+                // stop with the elephant's head just pressing into the near side of the tangle.
+                TunnelWebs silk = Array.Find(path.GetComponentsInChildren<TunnelWebs>(), w => w.regionName == route.name);
+                if (silk) stopOffset = Mathf.Max(stopOffset, Mathf.Max(elephantBounds.extents.x, elephantBounds.extents.z) + .35f);
+                var gates = GateDistances(route);
+                for (int webIndex = 0; webIndex < gates.Length; webIndex++)
                 {
-                    float fraction = (webIndex + 1f) / (WebsPerChannel + 1f);
-                    float gateDistance = Mathf.Lerp(firstGate, lastGate, fraction);
+                    float gateDistance = gates[webIndex];
                     path.Project(route, ToCoursePoint(), out float currentDistance, out _, out _);
 
                     var barrier = new Barrier
@@ -85,7 +98,8 @@ namespace ABA.Circus
                         stopOffset = stopOffset,
                         previousDistance = currentDistance,
                     };
-                    barrier.web = BuildWeb(route, gateDistance, elephantBounds, webIndex + 1);
+                    barrier.web = silk ? silk.BuildBarrier(transform, gateDistance, webIndex + 1) : null;
+                    if (!barrier.web) barrier.web = BuildWeb(route, gateDistance, elephantBounds, webIndex + 1);
                     barriers.Add(barrier);
                 }
             }
@@ -190,7 +204,10 @@ namespace ABA.Circus
         void ClearBarrier(Barrier barrier)
         {
             barrier.cleared = true;
-            if (barrier.web) barrier.web.SetActive(false);
+            // Tunnel silk tears back to the walls; the plain fallback web just goes.
+            var tear = barrier.web ? barrier.web.GetComponent<WebTear>() : null;
+            if (tear) tear.Tear();
+            else if (barrier.web) barrier.web.SetActive(false);
             Debug.Log("Spider web cleared by trunk lift and return: " + barrier.route.name, this);
         }
 
@@ -313,6 +330,11 @@ namespace ABA.Circus
         void OnDestroy()
         {
             if (webMaterial) Destroy(webMaterial);
+            foreach (var barrier in barriers)
+            {
+                var filter = barrier.web ? barrier.web.GetComponent<MeshFilter>() : null;
+                if (filter && filter.sharedMesh) Destroy(filter.sharedMesh);
+            }
         }
     }
 }
