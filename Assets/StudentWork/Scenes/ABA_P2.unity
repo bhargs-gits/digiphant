@@ -4038,7 +4038,7 @@ MonoBehaviour:
   runThreshold: 0.65
   animationBlendSeconds: 0.25
   inputSmoothing: 6
-  stageRadius: 15
+  stageRadius: 30
   testForward: 0
   testSteering: 0
 --- !u!1 &557700647
