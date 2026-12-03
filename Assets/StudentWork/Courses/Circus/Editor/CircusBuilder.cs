@@ -1142,6 +1142,19 @@ namespace ABA.Circus.EditorTools
             mouthVeil.openFrom = length * .5f + 8;
             mouthVeil.openAt = length * .5f + 1.5f;
             RoundHoleWall(t, "Paper Wall (connector mouth)", false, -AreaInnerX, 1, AreaEdgeZ - FacadeDepth, VoidNorthZ + FacadeDepth, ConnectorWorldZ, holeY, hole, floor, m.paperWall);
+            // The connector's felt ignores the white fog, so its round door would show as a dark hole
+            // from right across the world. A paper disc covers it from the world side, so from afar the
+            // wall is blank, and opens from the middle as the elephant walks up to the door.
+            var connectorVeil = Prop("Mouth Veil (connector, world side)", PrimitiveType.Quad, t, new Vector3(-AreaInnerX - .03f, holeY, ConnectorWorldZ),
+                Vector3.one * (hole + .3f) * 2, m.veil, new Vector3(0, 90, 0));
+            var connectorVeilRenderer = connectorVeil.GetComponent<MeshRenderer>();
+            connectorVeilRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            connectorVeilRenderer.receiveShadows = false;
+            var connectorMouthVeil = connectorVeil.AddComponent<MouthVeil>();
+            connectorMouthVeil.travelRoot = travel;
+            connectorMouthVeil.straightLine = true;
+            connectorMouthVeil.openFrom = length * .5f + 12;
+            connectorMouthVeil.openAt = length * .5f + 3;
             // Far walls and a ceiling close the box, so it's white whatever the camera background is
             // (looking out of the pretty tunnel, for instance). The fog hides them.
             PaperSheet(t, "Paper Wall (west)", false, VoidWestX, -1, AreaEdgeZ - FacadeDepth, VoidNorthZ + FacadeDepth, floor, m.paperWall);

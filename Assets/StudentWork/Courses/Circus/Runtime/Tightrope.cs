@@ -58,11 +58,17 @@ namespace ABA.Circus
         public bool windEnabled = true;
         [Tooltip("Peak sideways push of a gust (units/s).")]
         [Min(0)] public float gustStrength = .9f;
-        [Min(0)] public float warningSeconds = 1.3f;
-        [Min(.1f)] public float gustSeconds = 2.2f;
-        [Min(0)] public float minPause = 3.5f, maxPause = 6;
+        [Min(0)] public float warningSeconds = 1f;
+        [Min(.1f)] public float gustSeconds = 1.8f;
+        [Min(0)] public float minPause = 2, maxPause = 3.5f;
         [Tooltip("Calm time after stepping onto the rope before the first gust.")]
-        [Min(0)] public float firstGustAfter = 2.5f;
+        [Min(0)] public float firstGustAfter = 2f;
+        [Tooltip("Chance that the next gust comes from the other side.")]
+        [Range(0, 1)] public float flipChance = .7f;
+        [Tooltip("Extra gust strength per unit/s the elephant walks along the rope (0.2: walking ~1.35x, running ~1.9x).")]
+        [Min(0)] public float gustPerSpeed = .2f;
+        [Tooltip("How much walking speed shortens the calm between gusts, per unit/s.")]
+        [Min(0)] public float pauseShrinkPerSpeed = .15f;
         [Tooltip("No new gust starts this close to the far platform.")]
         [Min(0)] public float noGustNearEnd = 4;
 
@@ -90,6 +96,8 @@ namespace ABA.Circus
         /// <summary>+1: the wind blows toward +x (from the left, seen from behind). -1: toward -x.</summary>
         public int WindDirection { get; private set; } = 1;
         public Vector3 FallCameraPosition { get; private set; }
+        /// <summary>Smoothed walking speed along the rope (units/s, never negative): the faster, the stronger the wind.</summary>
+        public float RopeSpeed { get; private set; }
 
         Vector3 startPosition;
         Quaternion startRotation;
@@ -97,7 +105,7 @@ namespace ABA.Circus
         float setYaw, baseYaw, windTimer, nextGust, fallTimer, fadeIn, push;
         float streamerWindward, streamerLeeward, streakAmount;
         Vector2 ropeLoad, ropeLoadVelocity;
-        float ropeLoadZ;
+        float ropeLoadZ, lastZ, gustPower = 1;
         Mesh rope, streamers, streaks;
         StreakState[] streakStates;
         Texture2D white;
@@ -165,6 +173,8 @@ namespace ABA.Circus
                 setYaw = baseYaw = yaw;
                 WindState = Wind.Calm;
                 nextGust = Time.time + firstGustAfter;
+                lastZ = local.z;
+                RopeSpeed = 0;
             }
             else if (!over && OnRope)
             {
@@ -185,6 +195,10 @@ namespace ABA.Circus
             // Steering since last frame tells us how hard the performer is leaning.
             float turnRate = locomotion ? Mathf.Max(1, locomotion.turnDegreesPerSecond) : 60;
             float lean = Mathf.Clamp(Mathf.DeltaAngle(setYaw, yaw) / (turnRate * Mathf.Min(dt, .1f)), -1, 1);
+
+            float speed = Mathf.Max(0, (local.z - lastZ) / dt);
+            lastZ = local.z;
+            RopeSpeed = Mathf.Lerp(RopeSpeed, speed, 1 - Mathf.Exp(-4 * dt));
 
             UpdateWind(dt, local.z);
             Drift += (lean * balanceSpeed + push + Drift * instability) * dt;
@@ -225,21 +239,30 @@ namespace ABA.Circus
                     if (Time.time >= nextGust && z < ropeEnd - noGustNearEnd)
                     {
                         WindState = Wind.Warning;
-                        WindDirection = Random.value < .5f ? -1 : 1;
+                        if (Random.value < flipChance) WindDirection = -WindDirection;
                         windTimer = 0;
                     }
                     break;
                 case Wind.Warning:
                     push = 0;
-                    if (windTimer >= warningSeconds) { WindState = Wind.Gust; windTimer = 0; }
+                    if (windTimer >= warningSeconds)
+                    {
+                        WindState = Wind.Gust;
+                        windTimer = 0;
+                        gustPower = 1;
+                    }
                     break;
                 case Wind.Gust:
-                    push = WindDirection * gustStrength * GustEnvelope;
+                    // The faster the elephant goes, the harder this gust pushes. It can only build
+                    // during a gust, so slowing down mid-gust doesn't instantly make it gentle.
+                    gustPower = Mathf.Max(gustPower, 1 + gustPerSpeed * RopeSpeed);
+                    push = WindDirection * gustStrength * gustPower * GustEnvelope;
                     if (windTimer >= gustSeconds)
                     {
                         WindState = Wind.Calm;
                         push = 0;
-                        nextGust = Time.time + Random.Range(minPause, Mathf.Max(minPause, maxPause));
+                        float pause = Random.Range(minPause, Mathf.Max(minPause, maxPause));
+                        nextGust = Time.time + pause / (1 + pauseShrinkPerSpeed * RopeSpeed);
                     }
                     break;
             }

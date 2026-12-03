@@ -19,6 +19,46 @@ Number keys jump ahead (in the editor and development builds): 1 puts the elepha
 the World, 2 in the garden, each at its tunnel's door as if it had just walked out
 (`CircusShortcuts`, which attaches itself; top-row or keypad numbers).
 
+## On-screen instructions for the three performers
+
+`PerformerCues` (attaches itself at Play, no rebuild needed) draws the instructions over the stage
+view. Across the top: where the elephant is and the goal there. Along the bottom: one card per
+person, showing the movement that person should make right now (no subtitle line). The roles are
+the same on the whole course: P1 steering, P2 walking, P3 speed. Legs are always moved with the arms
+(hands up in turn), never by stomping. Leaning is worded for the movement mode chosen in the
+DigiPhant panel (shoulder tilt when seated, leaning when standing). A card flashes when the course
+is waiting on that person:
+- P1 when the wind blows or the elephant slips on the tightrope, or strays off the End of the
+  World's path.
+- P3 when a spider web blocks the nasty tunnel or connector (P3 has the trunk).
+
+The roles are real, not just text: `CircusRoles` (also attaches itself at Play) moves the controls
+at runtime. P1's lean steers (and balances on the rope), P2 moves all four legs, each leg following
+a hand height (left hand: left legs, right hand: right legs) instead of a foot lift, in both
+movement modes, and P3's left hand drives walking forward. P3 also gets the trunk (right hand),
+which tears down the spider webs: P2's right hand moves the right legs, so with the trunk there
+every step would curl it and could tear a web. Head, ears and tail keep the scene's saved people.
+The DigiPhant panel's slider labels (for example "Front left leg · P2") show who has what. To pick
+different people, change `steering`, `speed`, `walking` and `trunk` in `CircusRoles.cs` (and the
+card titles in `PerformerCues.Roles`); `armsMoveLegs` turns the hand-moved legs off.
+
+Across the middle of the screen, a big message names each new stage and its goal as the elephant
+gets there (the big top, the tightrope, choosing a tunnel, each tunnel, the End of the World, the
+garden, the overhead view). While a spider web holds the elephant, it says "LIFT THE TRUNK!" and
+what P3 does. When the web comes down it says "WEB TORN!". In the editor, a line above the cards
+lists the keyboard test keys.
+
+The look follows a "spooky notes" chat-widget reference and lives in `SpookyGui`: dark plum
+cards with a lilac shelf and a bookmark tab underneath, name and role in small letter-spaced
+capitals above each card, a cobweb in the corner and a white sticker on the edge (skull, ghost,
+bat). The middle message is a card with a tilted ghost photo. The font is Nunito (SIL Open Font
+License, `Resources/CircusFonts`). Colours in `SpookyGui` are written as they look on screen; its
+panel, line and dot helpers convert them for the project's linear colour space, text does not need it.
+
+Press H to hide or show the instructions, for example for a clean recording. To show names
+instead of P1/P2/P3, change `names` in `PerformerCues.cs`. P1 is the leftmost person in the
+unmirrored camera preview.
+
 ## The route
 
 ```
@@ -58,7 +98,7 @@ The rope is 40 units long and 16 units above the ring floor.
 | Tunnel | Look |
 | --- | --- |
 | Pretty | The Dream course's felt tunnel, bending left out of the tent. Blue to violet to pink, with warm pink lights. |
-| Nasty | The same torn felt in dark brown and ash grey with a cold blue glimmer far off, bending right. It is choked with spider silk (`TunnelWebs`): threads swirl round the walls in rings, a sagging canopy of web and gauze hangs overhead, and black root tendrils, dangling threads and silk-wrapped cocoons hang from it, all kept out of the space the elephant and camera move through. Loose veils of web hang right across the tunnel and rip as the elephant pushes through. Three heavy barrier webs per tunnel (`CircusWebBarriers`) stop the elephant until it lifts and lowers its trunk (Space), and then tear back to the walls. Also crates, bottles, rags, a broken chair and dim, cold, flickering lights. |
+| Nasty | The same torn felt in dark brown and ash grey with a cold blue glimmer far off, bending right. It is choked with spider silk (`TunnelWebs`): threads swirl round the walls in rings, a sagging canopy of web and gauze hangs overhead, and black root tendrils, dangling threads and silk-wrapped cocoons hang from it, all kept out of the space the elephant and camera move through. Loose veils of web hang right across the tunnel and rip open just before the elephant gets to them (earlier the faster it goes), so it never walks through silk. Three heavy barrier webs per tunnel (`CircusWebBarriers`) stop the elephant until it lifts and lowers its trunk (Space). It's held with its head (or its rump, if it backs up) about half a unit short of the tangle, whatever its speed. A cleared web tears back to the walls, and the elephant can only go on once the silk is out of the way. Also crates, bottles, rags, a broken chair and dim, cold, flickering lights. |
 | Nasty connector | A nasty tunnel from the far end of the End of the World's path down to the Garden, about 104 long. It turns south out of the white, runs down between the two areas and turns east into the garden. |
 
 ## The End of the World
@@ -68,11 +108,12 @@ The pretty tunnel opens onto a white, half-made world. It falls apart the furthe
 - **Size:** walkable about 120 x 122 units (X -135 to -15, Z 93 to 215). There are no walls to see. The paper walls are pure white, and the drawing fades out before reaching them, so the world seems to go on into white fog.
 - **Tunnel mouths:** both are round holes in the white, ringed in pencil, with a short paper lining into the felt. They're 87 units apart, and the white fog ends at 70, so you never see both at once. The pretty tunnel's mouth is where the path starts. The nasty connector's mouth is where it ends, far up the east side.
 - **White end of the pretty tunnel:** from inside the tunnel its mouth is plain white, so the world beyond stays hidden. A paper disc (MouthVeil, ABA/Circus/Mouth Veil shader) covers it and opens from the middle only as the elephant gets close: it starts about 8 units from the mouth and is gone at about 1.5 (plus half the elephant's length). It can't be seen from the End of the World side.
+- **Hidden connector door:** the connector's round door is covered the same way from the End of the World side, so its dark tunnel doesn't show as a blue oval through the white from far off (the tunnel felt isn't fogged). This disc opens by straight-line distance (`MouthVeil.straightLine`), starting about 12 units from the door and gone at about 3 (plus half the elephant's length).
 - **Wire trees:** thin brown trees, 15 to 28 units tall, that grow straight up and branch in right-angled steps, like circuit traces. They're outlined and hatched in pencil.
 - **Paper scraps:** small squares of coloured paper hang on the branches and flutter.
 - **Tiled floor:** a patchwork of grey, pink and brown tiles with white gaps.
 - **Path:** a pencilled path runs from the pretty tunnel north-west, round the far west and back east to the nasty connector, about 250 units.
-- **Coming apart along the path:** for its first stretch the world is complete and wide. Further along, the drawn part narrows round the path. The trees lose their branches, fade from the top down and break into scraps where they stop. Tiles go missing. A cloud of blue-grey scraps hangs where it's coming apart, kept thin over the path itself. By the end there's only white, the faint path and the connector's dark round mouth.
+- **Coming apart along the path:** for its first stretch the world is complete and wide. Further along, the drawn part narrows round the path. The trees lose their branches, fade from the top down and break into scraps where they stop. Tiles go missing. A cloud of blue-grey scraps hangs where it's coming apart, kept thin over the path itself. By the end there's only white, the faint path and, close up, the connector's round mouth.
 - **Flakes:** paper flakes peel off the places coming apart near the elephant (fading trees, missing tiles, the far half of the path, the scrap cloud). They tumble, drift off toward the void and shrink away. There are about 12 a second where the path starts and about 140 at its end. The white fog closes in too: it ends at 70 units at the start and at about 39 near the end.
 - **Hand-drawn feel:** the pencil lines redraw slightly six times a second.
 - **Trees block the way:** the trees the elephant can reach (about 80) are solid.

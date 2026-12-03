@@ -48,7 +48,7 @@ namespace ABA.Circus
         public float reachStart = 40, reachEnd = 9;
         [Tooltip("Everything fades out over this distance toward the edges of the scatter area, so the paper walls don't show.")]
         public float edgeFade = 11;
-        [Tooltip("The pencilled path itself never fades below this.")]
+        [Tooltip("The pencilled path itself never fades below this (and never below 0.7, so it can always be followed).")]
         [Range(0, 1)] public float pathMinimum = .3f;
 
         [Header("Ground marks")]
@@ -154,7 +154,27 @@ namespace ABA.Circus
             return u;
         }
 
-        float DistanceToPath(Vector2 p)
+        /// <summary>The pencilled path never fades below this, so it can always be followed to the end.</summary>
+        float PathMinimum => Mathf.Max(pathMinimum, LegiblePath);
+        const float LegiblePath = .7f;
+
+        /// <summary>The point on the path at <paramref name="progress"/> (0 start, 1 end), and the way along it.</summary>
+        public Vector2 PathPoint(float progress, out Vector2 forward)
+        {
+            if (samples == null) PrepareField();
+            forward = Vector2.up;
+            if (samples.Length == 0) return Vector2.zero;
+            int i = 0;
+            while (i < samples.Length - 1 && samples[i + 1].z <= progress) i++;
+            int j = Mathf.Min(i + 1, samples.Length - 1), k = j == i ? Mathf.Max(0, i - 1) : i;
+            Vector2 a = new Vector2(samples[k].x, samples[k].y), b = new Vector2(samples[j].x, samples[j].y);
+            if ((b - a).sqrMagnitude > 1e-6f) forward = (b - a).normalized;
+            float t = samples[j].z > samples[i].z ? Mathf.InverseLerp(samples[i].z, samples[j].z, progress) : 0;
+            return Vector2.Lerp(new Vector2(samples[i].x, samples[i].y), new Vector2(samples[j].x, samples[j].y), t);
+        }
+
+        /// <summary>How far a course point is from the path's centre line.</summary>
+        public float DistanceToPath(Vector2 p)
         {
             if (samples == null) PrepareField();
             float best = float.MaxValue;
@@ -735,9 +755,10 @@ namespace ABA.Circus
                         float wobble = Mathf.Sin(u * .9f + phase) * .25f + Mathf.Sin(u * 2.7f + phase * 2) * .08f;
                         points.Add(p + side * (edge * pathHalfWidth + wobble));
                     }
+                    // The edges thin out where the world fades, but never so much that you lose the way.
                     float faded = 1 - Drawn(points[0]);
-                    if (random.NextDouble() > faded * .55f) Stroke(points, R(.035f, .06f), R(.7f, 1f), pathMinimum);
-                    s += strokeLength + R(.3f, 1.4f) * (1 + faded * 2);
+                    Stroke(points, R(.04f, .06f), R(.8f, 1f), PathMinimum);
+                    s += strokeLength + R(.3f, 1.2f) * (1 + faded * .6f);
                 }
             }
             // Toward its end the path itself comes apart into flakes.
@@ -756,7 +777,7 @@ namespace ABA.Circus
                 Vector2 dir = (At(Mathf.Min(length, Vector2.Distance(p, path[0]) + 1)).p - p).normalized;
                 if (dir.sqrMagnitude < .5f) dir = Vector2.up;
                 float l = R(.3f, .8f);
-                Stroke(new[] { p, p + dir * l * .5f + side * .05f, p + dir * l }, .03f, R(.4f, .7f), pathMinimum);
+                Stroke(new[] { p, p + dir * l * .5f + side * .05f, p + dir * l }, .03f, R(.4f, .7f), PathMinimum);
             }
         }
 

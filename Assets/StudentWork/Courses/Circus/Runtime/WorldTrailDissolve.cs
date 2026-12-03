@@ -8,7 +8,8 @@ namespace ABA.Circus
     /// The End of the World disappearing behind the elephant: wherever it has walked past, the
     /// drawing (trees, scraps, tiles, pencil marks) breaks into squares that turn to blank,
     /// pencil-edged paper and then vanish into the white, crumbling for a few seconds after it has
-    /// gone by. Nothing in front of it goes. Squares pop in stop-motion steps, in time with
+    /// gone by. Nothing in front of it goes, and the pencilled path never goes beyond the furthest
+    /// point the elephant has reached on it, so the way on is always there. Squares pop in stop-motion steps, in time with
     /// <see cref="StopMotionPuppet"/> if there is one, and flakes of paper drift off where it's
     /// crumbling. Trees that have gone stop being obstacles.
     ///
@@ -72,6 +73,8 @@ namespace ABA.Circus
 
         Texture2D map;
         float[] touch;           // per spot: time passed, strength
+        float[] onPath;          // per spot: how far along the path it is if it's on the path, else -1
+        float furthest;          // furthest along the path the elephant has been while on it
         int width, height;
         Rect area;
         bool dirty, touched, lookedAround;
@@ -148,6 +151,14 @@ namespace ABA.Circus
                 name = "End of the World trail", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
             };
             touch = new float[width * height * 2];
+            onPath = new float[width * height];
+            float cell = area.width / width, cellZ = area.height / height, near = world.pathHalfWidth + 1;
+            for (int z = 0; z < height; z++)
+                for (int x = 0; x < width; x++)
+                {
+                    Vector2 p = new Vector2(area.xMin + (x + .5f) * cell, area.yMin + (z + .5f) * cellZ);
+                    onPath[z * width + x] = world.DistanceToPath(p) <= near ? world.Progress(p) : -1;
+                }
             Clear();
 
             block = new MaterialPropertyBlock();
@@ -164,6 +175,7 @@ namespace ABA.Circus
             touched = false;
             dirty = true;
             lastPass = new Vector2(float.MaxValue, 0);
+            furthest = 0;
             if (path && allObstacles != null) path.obstacles = allObstacles;
         }
 
@@ -201,6 +213,7 @@ namespace ABA.Circus
                     Vector2 forward = new Vector2(f.x, f.z);
                     if (forward.sqrMagnitude < 1e-4f) forward = Vector2.up;
                     forward.Normalize();
+                    if (world.DistanceToPath(at) <= world.pathHalfWidth + 2.5f) furthest = Mathf.Max(furthest, world.Progress(at));
                     Stamp(at, forward);
                     if ((at - lastPass).sqrMagnitude > .75f * .75f)
                     {
@@ -252,6 +265,7 @@ namespace ABA.Circus
                     Vector2 p = new Vector2(area.xMin + (x + .5f) * cell, area.yMin + (z + .5f) * cellZ);
                     Vector2 d = p - at;
                     if (Vector2.Dot(d, forward) > -behind) continue;   // only behind it
+                    if (onPath[z * width + x] >= furthest - .01f) continue;   // the way on stays drawn
                     // Ragged edges, not a clean corridor.
                     float wobble = .75f + .5f * Mathf.PerlinNoise(p.x * .11f + 3.7f, p.y * .11f + 9.2f);
                     float s = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(radius * wobble, outerRadius * wobble, d.magnitude));

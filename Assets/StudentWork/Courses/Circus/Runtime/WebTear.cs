@@ -14,10 +14,13 @@ namespace ABA.Circus
         public float duration = .8f;
         public Vector4 glow;   // world xyz, radius w
 
-        float tear, speed;
+        // Serialized so a web torn before a recompile in Play stays torn (CircusWebBarriers reads it back).
+        [SerializeField, HideInInspector] float tear, speed;
         MaterialPropertyBlock block;
 
         public bool Torn => speed > 0 || tear >= 1;
+        /// <summary>0 whole, 1 fully torn back to the walls.</summary>
+        public float Progress => tear;
 
         public void Tear() { if (speed <= 0 && tear < 1) speed = 1 / Mathf.Max(.05f, duration); }
 

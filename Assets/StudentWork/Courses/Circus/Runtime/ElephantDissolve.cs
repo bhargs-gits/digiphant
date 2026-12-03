@@ -78,6 +78,12 @@ namespace ABA.Circus
         readonly List<int> frontier = new List<int>();
         float frontierAt = -1, owed;
 
+        /// <summary>
+        /// At least this much of the elephant goes (0..1), whatever the zone says: <see cref="StrayDissolve"/>
+        /// crumbles it away completely when it wanders off the path. Set every frame; 0 = normal.
+        /// </summary>
+        [System.NonSerialized] public float forced;
+
         /// <summary>How dissolved the elephant looks right now (0..1 of the skin gone).</summary>
         public float Shown => shown;
 
@@ -115,8 +121,10 @@ namespace ABA.Circus
             float weight = Weight();
 
             soak = Mathf.MoveTowards(soak, weight > .5f ? 1 : 0, Time.deltaTime / Mathf.Max(1, soakTime) * (weight > .5f ? 1 : 2));
-            float target = amount * weight * Mathf.Lerp(.5f, 1, soak);
-            current = Mathf.MoveTowards(current, target, Time.deltaTime * .12f);
+            float target = Mathf.Max(amount * weight * Mathf.Lerp(.5f, 1, soak), forced);
+            // Crumbling away (or coming back together after) is quicker than the slow soak.
+            bool quick = forced > 0 || current > amount + .01f;
+            current = Mathf.MoveTowards(current, target, Time.deltaTime * (quick ? .5f : .12f));
 
             // New squares only on stop-motion frames, with a little boil at the edge.
             float fps = puppet && puppet.isActiveAndEnabled && puppet.stepPose ? puppet.framesPerSecond : 12;

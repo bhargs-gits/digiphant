@@ -11,25 +11,47 @@ namespace ABA.Circus
     {
         const float SwingThreshold = .55f;
         const float SwingWindow = 2f;
-        const float SwingDistance = 4.5f;
         const int WebsPerChannel = 3;
+        // Space left between the web and the elephant's nearest point when it's held there.
+        const float Gap = .2f;   // the bounds are a little loose, so the real gap is about half a unit
+        // How far back from the stopping point the trunk still tears the web.
+        const float ListenSlack = 1.5f;
+        // A tearing web keeps blocking until it's this far torn, so the elephant never walks through silk.
+        const float TornEnough = .85f;
+
+        /// <summary>
+        /// Furthest the elephant's centre can be from a web while it still listens for the trunk
+        /// (it's held at the web). <see cref="PerformerCues"/> uses it to tell the trunk person (P2) to lift the trunk.
+        /// </summary>
+        public static float ListenDistance { get; private set; } = 5.5f;
 
         sealed class Barrier
         {
             public CircusPath.Region route;
             public float distance;
-            public float stopOffset;
-            public float previousDistance;
+            public float halfDepth;     // how far the web reaches either side of `distance`
+            public int side;            // which side the elephant is on: -1 before the web, +1 past it
             public int previousSwingSide;
             public float previousSwingTime;
             public bool cleared;
             public GameObject web;
+            public WebTear tear;
+
+            /// <summary>Still in the way: standing, or torn but the silk hasn't pulled back to the walls yet.</summary>
+            public bool Blocking => !cleared || tear && tear.Progress < TornEnough;
         }
 
+        // Unity recompiling scripts during Play ("Recompile and Continue Playing") empties these
+        // without calling Awake again, so Setup runs again whenever `ready` is false (see OnEnable).
         readonly List<Barrier> barriers = new List<Barrier>();
+        bool ready;
         CircusPath path;
         BoneControl trunkControl;
         Material webMaterial;
+        // From the elephant's centre (travel root) to the tip of its head and to its tail end.
+        // Kept through a recompile, so they aren't measured again with the elephant mid-turn.
+        [SerializeField, HideInInspector] float frontReach = 2.9f, backReach = 2.9f;
+        [SerializeField, HideInInspector] bool measured;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void InstallInCircusScene()
@@ -51,14 +73,19 @@ namespace ABA.Circus
             return gates;
         }
 
-        void Awake()
+        void OnEnable() => Setup();
+
+        void Setup()
         {
+            barriers.Clear();
+            trunkControl = null;
             path = GetComponent<CircusPath>();
             if (!path || !path.travelRoot)
             {
                 enabled = false;
                 return;
             }
+            ready = true;
 
             var controller = FindAnyObjectByType<DigiPhantController>();
             if (controller && controller.controls != null)
@@ -72,34 +99,49 @@ namespace ABA.Circus
             if (trunkControl == null)
                 Debug.LogError("Circus spider webs need a DigiPhant control labelled 'Trunk curl'.", this);
 
-            webMaterial = CreateWebMaterial();
+            if (!webMaterial) webMaterial = CreateWebMaterial();
+            Bounds elephantBounds = GetElephantBounds();
+            if (!measured) MeasureElephant(elephantBounds);
+            measured = true;
+            ListenDistance = Mathf.Max(frontReach, backReach) + TunnelWebs.BarrierHalfDepth + Gap + ListenSlack;
             foreach (var route in path.regions)
             {
                 if (route.kind != CircusPath.Kind.Route ||
                     (route.name != "Nasty tunnel" && route.name != "Nasty connector"))
                     continue;
 
-                Bounds elephantBounds = GetElephantBounds();
-                float stopOffset = Mathf.Max(.9f, elephantBounds.extents.magnitude * .55f);
-                // The tunnel's own silk (TunnelWebs) makes these thick tangles rather than flat webs:
-                // stop with the elephant's head just pressing into the near side of the tangle.
+                // The tunnel's own silk (TunnelWebs) makes these thick tangles rather than flat webs.
                 TunnelWebs silk = Array.Find(path.GetComponentsInChildren<TunnelWebs>(), w => w.regionName == route.name);
-                if (silk) stopOffset = Mathf.Max(stopOffset, Mathf.Max(elephantBounds.extents.x, elephantBounds.extents.z) + .35f);
+                path.Project(route, ToCoursePoint(), out float currentDistance, out _, out _);
                 var gates = GateDistances(route);
                 for (int webIndex = 0; webIndex < gates.Length; webIndex++)
                 {
                     float gateDistance = gates[webIndex];
-                    path.Project(route, ToCoursePoint(), out float currentDistance, out _, out _);
-
                     var barrier = new Barrier
                     {
                         route = route,
                         distance = gateDistance,
-                        stopOffset = stopOffset,
-                        previousDistance = currentDistance,
+                        side = currentDistance >= gateDistance ? 1 : -1,
                     };
-                    barrier.web = silk ? silk.BuildBarrier(transform, gateDistance, webIndex + 1) : null;
-                    if (!barrier.web) barrier.web = BuildWeb(route, gateDistance, elephantBounds, webIndex + 1);
+                    string webName = WebName(route, webIndex + 1);
+                    // After a recompile in Play the webs are still there: take them back (torn or not)
+                    // rather than hanging a second set.
+                    Transform existing = transform.Find(webName);
+                    if (existing)
+                    {
+                        barrier.web = existing.gameObject;
+                        barrier.tear = barrier.web.GetComponent<WebTear>();
+                        barrier.halfDepth = barrier.tear ? TunnelWebs.BarrierHalfDepth : 0;
+                        barrier.cleared = barrier.tear ? barrier.tear.Torn : !barrier.web.activeSelf;
+                    }
+                    else
+                    {
+                        barrier.web = silk ? silk.BuildBarrier(transform, gateDistance, webIndex + 1) : null;
+                        if (barrier.web) barrier.halfDepth = TunnelWebs.BarrierHalfDepth;
+                        else barrier.web = BuildWeb(route, gateDistance, elephantBounds, webIndex + 1);
+                        if (barrier.web) barrier.web.name = webName;
+                        barrier.tear = barrier.web ? barrier.web.GetComponent<WebTear>() : null;
+                    }
                     barriers.Add(barrier);
                 }
             }
@@ -108,46 +150,64 @@ namespace ABA.Circus
                 Debug.LogWarning("No Nasty tunnel routes found for circus spider webs.", this);
         }
 
+        /// <summary>Starts with "Spider Web" (PerformerCues looks for that), and is unique per route.</summary>
+        static string WebName(CircusPath.Region route, int webIndex) => "Spider Web - " + route.name + " " + webIndex;
+
         void LateUpdate()
         {
+            if (!ready) Setup();   // in case a recompile didn't call OnEnable
             if (!path || !path.travelRoot) return;
             Vector3 local = path.transform.InverseTransformPoint(path.travelRoot.position);
             Vector2 point = new Vector2(local.x, local.z);
+            Vector3 forward3 = path.transform.InverseTransformDirection(path.travelRoot.forward);
+            Vector2 facing = new Vector2(forward3.x, forward3.z);
             float value = trunkControl != null ? trunkControl.current : 0;
             int swingSide = Mathf.Abs(value) >= SwingThreshold ? Math.Sign(value) : 0;
             float now = Time.time;
+            float longest = Mathf.Max(frontReach, backReach);
 
             foreach (var barrier in barriers)
             {
+                if (!barrier.Blocking) continue;
                 path.Project(barrier.route, point, out float distance, out float lateral, out _);
-                if (!barrier.cleared)
-                {
-                    bool anotherWebIsCloser = false;
-                    foreach (var other in barriers)
-                        if (other != barrier && !other.cleared && other.route == barrier.route &&
-                            Mathf.Abs(other.distance - distance) < Mathf.Abs(barrier.distance - distance))
-                        {
-                            anotherWebIsCloser = true;
-                            break;
-                        }
+                float offset = distance - barrier.distance;
 
-                    float corridorReach = Mathf.Max(barrier.route.halfWidth, barrier.route.doorHalfWidth) + barrier.stopOffset + .5f;
-                    if (anotherWebIsCloser)
+                // Which side of the web the elephant is on. Only decided well away from it, so being
+                // held at the web (or a fast frame) can never flip it and let the elephant through.
+                // A jump (restart, shortcut keys) lands far from any web, so it's picked up there.
+                if (Mathf.Abs(offset) > barrier.halfDepth + Gap + longest + .75f)
+                    barrier.side = offset >= 0 ? 1 : -1;
+
+                bool anotherWebIsCloser = false;
+                foreach (var other in barriers)
+                    if (other != barrier && other.Blocking && other.route == barrier.route &&
+                        Mathf.Abs(other.distance - distance) < Mathf.Abs(offset))
                     {
-                        barrier.previousSwingSide = 0;
+                        anotherWebIsCloser = true;
+                        break;
                     }
-                    else if (Mathf.Abs(lateral) <= corridorReach)
-                    {
-                        BlockAtWeb(barrier, ref point, lateral, distance);
-                        distance = ProjectDistance(barrier.route, point);
-                        ClearWithTrunkSwing(barrier, distance, swingSide, now);
-                    }
-                    else
-                    {
-                        barrier.previousSwingSide = 0;
-                    }
+
+                float corridorReach = Mathf.Max(barrier.route.halfWidth, barrier.route.doorHalfWidth) + longest + .5f;
+                if (anotherWebIsCloser || Mathf.Abs(lateral) > corridorReach)
+                {
+                    barrier.previousSwingSide = 0;
+                    continue;
                 }
-                barrier.previousDistance = distance;
+
+                // Keep the elephant's nearest point (its head, or its rump if it backs up) a little
+                // short of the web's near side.
+                path.Sample(barrier.route, barrier.distance, out _, out Vector2 tangent);
+                bool headFirst = Vector2.Dot(facing, tangent) * -barrier.side > 0;
+                float stop = barrier.halfDepth + Gap + (headFirst ? frontReach : backReach);
+                if (offset * barrier.side < stop)
+                {
+                    path.Sample(barrier.route, barrier.distance + barrier.side * stop, out Vector2 center, out Vector2 along);
+                    point = center + CircusPath.Right(along) * lateral;
+                    distance = barrier.distance + barrier.side * stop;
+                }
+
+                if (!barrier.cleared)
+                    ClearWithTrunkSwing(barrier, Mathf.Abs(distance - barrier.distance) <= stop + ListenSlack, swingSide, now);
             }
 
             Vector3 world = path.transform.TransformPoint(new Vector3(point.x, local.y, point.y));
@@ -155,25 +215,29 @@ namespace ABA.Circus
                 path.travelRoot.position = world;
         }
 
-        void BlockAtWeb(Barrier barrier, ref Vector2 point, float lateral, float distance)
+        /// <summary>
+        /// How far the elephant reaches in front of and behind its centre, along the way it faces.
+        /// Measured once, standing still at the start, from its renderers' bounds.
+        /// </summary>
+        void MeasureElephant(Bounds bounds)
         {
-            float movement = distance - barrier.previousDistance;
-            bool crossed = barrier.previousDistance < barrier.distance && distance >= barrier.distance ||
-                           barrier.previousDistance > barrier.distance && distance <= barrier.distance;
-            bool approaching = distance < barrier.distance && movement > 0 ||
-                               distance > barrier.distance && movement < 0;
-            bool atStoppingLine = Mathf.Abs(distance - barrier.distance) <= barrier.stopOffset + .2f;
-            if (!crossed && !(approaching && atStoppingLine)) return;
-
-            float direction = movement == 0 ? (distance <= barrier.distance ? 1 : -1) : Mathf.Sign(movement);
-            float stopDistance = barrier.distance - direction * barrier.stopOffset;
-            path.Sample(barrier.route, stopDistance, out Vector2 center, out Vector2 tangent);
-            point = center + CircusPath.Right(tangent) * lateral;
+            Transform root = path.travelRoot;
+            float front = float.MinValue, back = float.MaxValue;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                float z = Vector3.Dot(corner - root.position, root.forward);
+                front = Mathf.Max(front, z);
+                back = Mathf.Min(back, z);
+            }
+            // Bounds of a turned elephant are boxier than the elephant; keep it sensible.
+            frontReach = Mathf.Clamp(front, .8f, 6);
+            backReach = Mathf.Clamp(-back, .8f, 6);
         }
 
-        void ClearWithTrunkSwing(Barrier barrier, float distance, int swingSide, float now)
+        void ClearWithTrunkSwing(Barrier barrier, bool inReach, int swingSide, float now)
         {
-            if (Mathf.Abs(distance - barrier.distance) > SwingDistance)
+            if (!inReach)
             {
                 barrier.previousSwingSide = 0;
                 return;
@@ -205,8 +269,7 @@ namespace ABA.Circus
         {
             barrier.cleared = true;
             // Tunnel silk tears back to the walls; the plain fallback web just goes.
-            var tear = barrier.web ? barrier.web.GetComponent<WebTear>() : null;
-            if (tear) tear.Tear();
+            if (barrier.tear) barrier.tear.Tear();
             else if (barrier.web) barrier.web.SetActive(false);
             Debug.Log("Spider web cleared by trunk lift and return: " + barrier.route.name, this);
         }
@@ -215,12 +278,6 @@ namespace ABA.Circus
         {
             Vector3 local = path.transform.InverseTransformPoint(path.travelRoot.position);
             return new Vector2(local.x, local.z);
-        }
-
-        float ProjectDistance(CircusPath.Region route, Vector2 point)
-        {
-            path.Project(route, point, out float distance, out _, out _);
-            return distance;
         }
 
         Bounds GetElephantBounds()

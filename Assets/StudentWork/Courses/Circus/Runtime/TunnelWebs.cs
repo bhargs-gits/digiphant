@@ -9,7 +9,7 @@ namespace ABA.Circus
     /// Chokes a nasty tunnel with spider silk: thousands of threads swirling round the walls, a sagging
     /// canopy of webs and gauze overhead, threads and husks dangling from it, black root tendrils, and
     /// silk-wrapped cocoons, all kept out of the corridor the elephant and its camera move through.
-    /// Loose veils of web hang right across that corridor and rip as the elephant pushes through them.
+    /// Loose veils of web hang right across that corridor and rip open just before the elephant reaches them.
     /// Also builds the heavy barrier webs for CircusWebBarriers (BuildBarrier), which tear when the trunk clears them.
     /// Generated when enabled (nothing is saved in the scene) from the route (CircusPath region) and a
     /// wall profile the builder bakes from the tunnel's felt (BakeProfile).
@@ -28,7 +28,7 @@ namespace ABA.Circus
         [Header("Corridor kept clear (from the route's centre line)")]
         public float clearHalfWidth = 3, clearHeight = 4.8f;
         public float cameraHalfWidth = 1.2f, cameraHeight = 5.6f;
-        [Tooltip("Half the elephant's length: a veil rips when the elephant gets this close to it.")]
+        [Tooltip("Half the elephant's length. A veil starts ripping a little further off than this, more when the elephant is fast, so it's open before the elephant gets to it.")]
         public float reach = 2.9f;
 
         [Header("Wall profile (baked by the builder): distance from the centre line to the felt, per metre and angle")]
@@ -149,10 +149,23 @@ namespace ABA.Circus
             if (!Application.isPlaying || !travelRoot || veils.Count == 0 || Region == null) return;
             Vector3 local = path.transform.InverseTransformPoint(travelRoot.position);
             path.Project(Region, new Vector2(local.x, local.z), out float s, out float d, out _);
+            // How fast it's going along the tunnel, so a veil starts tearing early enough to be
+            // pulled back to the walls before the elephant gets there: it never walks through silk.
+            float dt = Time.deltaTime;
+            if (dt > 0 && !float.IsNaN(lastS))
+            {
+                // Rises at once, falls slowly: speeding up after a stop still tears far enough ahead.
+                float now = Mathf.Min(Mathf.Abs(s - lastS) / dt, 20);
+                speedAlong = Mathf.Max(now, Mathf.MoveTowards(speedAlong, now, 6 * dt));
+            }
+            lastS = s;
             if (Mathf.Abs(d) > clearHalfWidth + 1) return;
             foreach (var (vs, tear) in veils)
-                if (tear && !tear.Torn && Mathf.Abs(vs - s) < reach) tear.Tear();
+                if (tear && !tear.Torn && Mathf.Abs(vs - s) < reach + VeilLead + speedAlong * tear.duration * 1.5f) tear.Tear();
         }
+
+        const float VeilLead = 1.2f;   // a veil is fully torn at least this far ahead of the elephant
+        float lastS = float.NaN, speedAlong;
 
         /// <summary>Previews: veils the elephant has already walked through (forward) are torn, the rest whole.</summary>
         public void PreviewUpdate()
@@ -426,11 +439,14 @@ namespace ABA.Circus
         /// 1.4 deep: threads wall to wall, knots with threads radiating to the walls, gauze, thick
         /// silk ropes and wrapped husks. Tear it with its WebTear.
         /// </summary>
+        /// <summary>How far a barrier tangle reaches either side of its spot along the tunnel (threads, knots and sag).</summary>
+        public const float BarrierHalfDepth = .8f;
+
         public GameObject BuildBarrier(Transform parent, float s, int index)
         {
             if (!Ready) return null;
             var w = new WebWeaver(seed * 31 + index * 977 + 3);
-            const float depth = .7f;
+            const float depth = BarrierHalfDepth - .1f;
             float D() => s + w.R(-depth, depth);
 
             for (int i = 0; i < 320; i++)
