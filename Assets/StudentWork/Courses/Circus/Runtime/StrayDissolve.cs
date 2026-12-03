@@ -20,9 +20,9 @@ namespace ABA.Circus
         [Tooltip("How far beyond the path's pencilled edges the elephant can go before it starts to crumble.")]
         public float leeway = 2.5f;
         [Tooltip("Seconds off the path before anything happens.")]
-        public float grace = 1.5f;
+        public float grace = .3f;
         [Tooltip("Seconds after that until the elephant has crumbled away completely.")]
-        public float crumbleTime = 7;
+        public float crumbleTime = 2;
         [Tooltip("Seconds to fade to white, and back again once it's on the path.")]
         public float whiteOut = 1.2f;
 
