@@ -47,6 +47,12 @@ namespace ABA.Tunnel
         [Tooltip("Length over which each end blends from the round tube into the doorway shape.")]
         [Min(.1f)] public float endBlendLength = 5;
         [Range(24, 192)] public int segments = 128;
+
+        [Header("Bend (optional)")]
+        [Tooltip("Local XZ points the tunnel's centre line follows. Empty: straight along +Z.")]
+        public Vector2[] bendPath = new Vector2[0];
+        [Tooltip("Distance along the bend path where local z = 0 sits.")]
+        public float bendStart;
         [Range(2, 10)] public int rowsPerLayer = 6;
 
         [Header("Contact shadow")]
@@ -188,6 +194,33 @@ namespace ABA.Tunnel
 
         float SquashFloor(float y) => y < floorHeight ? floorHeight - (floorHeight - y) * .1f : y;
 
+        /// <summary>Moves each vertex from the straight +Z tunnel onto the bend path (by distance along it).</summary>
+        void Bend(Vector3[] vertices)
+        {
+            if (bendPath == null || bendPath.Length < 2) return;
+            int n = bendPath.Length;
+            var distance = new float[n];
+            for (int i = 1; i < n; i++) distance[i] = distance[i - 1] + Vector2.Distance(bendPath[i], bendPath[i - 1]);
+            if (distance[n - 1] <= 0) return;
+            for (int v = 0; v < vertices.Length; v++)
+            {
+                float s = vertices[v].z + bendStart;
+                int i = 1;
+                while (i < n - 1 && distance[i] < s) i++;
+                Vector2 a = bendPath[i - 1], b = bendPath[i];
+                float length = Mathf.Max(1e-5f, distance[i] - distance[i - 1]);
+                Vector2 tangent = (b - a) / length;
+                // Smooth the tangent across the joint so layers don't crease at each path point.
+                float t = (s - distance[i - 1]) / length;
+                if (t > .5f && i < n - 1) tangent = Vector2.Lerp(tangent, (bendPath[i + 1] - b).normalized, (t - .5f)).normalized;
+                else if (t < .5f && i > 1) tangent = Vector2.Lerp(tangent, (a - bendPath[i - 2]).normalized, .5f - t).normalized;
+                Vector2 point = a + (b - a) * t;            // extrapolates past either end
+                Vector2 right = new Vector2(tangent.y, -tangent.x);
+                Vector2 p = point + right * vertices[v].x;
+                vertices[v] = new Vector3(p.x, vertices[v].y, p.y);
+            }
+        }
+
         void Build(Mesh target)
         {
             float zMin = -backLength, zMax = frontLength + frontPadding;
@@ -291,6 +324,7 @@ namespace ABA.Tunnel
                     triangles[t++] = c; triangles[t++] = b; triangles[t++] = d;
                 }
 
+            Bend(vertices);
             target.Clear();
             target.vertices = vertices;
             target.colors = colors;
