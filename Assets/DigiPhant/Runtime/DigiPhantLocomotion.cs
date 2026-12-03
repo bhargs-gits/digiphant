@@ -6,7 +6,12 @@ using UnityEngine.Playables;
 
 namespace DigiPhant
 {
-    public enum SignalCombination { Sum, Average }
+    /// <summary>
+    /// WalkThenSpeed: the first <see cref="MovementDriver.walkSources"/> sources are the walker (the
+    /// highest of them counts) and set walking up to walking pace; the rest add speed on top, up to a
+    /// run, but only while the walker is walking.
+    /// </summary>
+    public enum SignalCombination { Sum, Average, WalkThenSpeed }
     [Serializable] public class MovementSource
     {
         [Range(1, 4)] public int performer = 1;
@@ -19,9 +24,14 @@ namespace DigiPhant
         public MovementSource[] sources = Array.Empty<MovementSource>();
         [Range(0, 3)] public float sensitivity = 1;
         [Range(0, .5f)] public float deadZone = .12f;
+        [Tooltip("WalkThenSpeed only: how many of the first sources are the walker.")]
+        [Min(1)] public int walkSources = 2;
+        [Tooltip("WalkThenSpeed only: share of the full range the walker covers (set to the run threshold, so the walker alone never runs).")]
+        [Range(.05f, 1)] public float walkShare = .65f;
         public bool TryRead(DigiPhantController controller, float now, out float value)
         {
             value = 0;
+            if (combination == SignalCombination.WalkThenSpeed) return TryReadWalkThenSpeed(controller, now, out value);
             float totalWeight = 0;
             foreach (var source in sources)
             {
@@ -33,6 +43,36 @@ namespace DigiPhant
             if (totalWeight == 0) return true; // An empty mapping leaves this channel at zero.
             if (combination == SignalCombination.Average) value /= totalWeight;
             value = Mathf.Clamp(value * sensitivity, -1, 1);
+            value = Mathf.Abs(value) <= deadZone ? 0 : Mathf.Sign(value) * Mathf.InverseLerp(deadZone, 1, Mathf.Abs(value));
+            return true;
+        }
+        bool TryReadWalkThenSpeed(DigiPhantController controller, float now, out float value)
+        {
+            value = 0;
+            int split = Mathf.Clamp(walkSources, 0, sources.Length);
+            if (split == 0) return true; // No walker mapped: this channel stays at zero.
+            if (!TryReadHighest(controller, now, 0, split, out float walk)) return false; // Walker not in view: stop.
+            if (walk <= 0) { value = walk; return true; }
+            TryReadHighest(controller, now, split, sources.Length, out float speed);
+            value = Mathf.Clamp(walk * walkShare + Mathf.Max(0, speed) * (1 - walkShare), -1, 1);
+            return true;
+        }
+        /// <summary>The highest of sources[from..to) that can be seen, after sensitivity and dead zone.</summary>
+        bool TryReadHighest(DigiPhantController controller, float now, int from, int to, out float value)
+        {
+            value = 0;
+            bool any = false;
+            float best = float.MinValue;
+            for (int i = from; i < to; i++)
+            {
+                var source = sources[i];
+                if (source == null || Mathf.Abs(source.weight) < .0001f) continue;
+                if (!controller.TryReadMovement(source.performer, source.movement, now, out float input)) continue;
+                best = Mathf.Max(best, input * source.weight);
+                any = true;
+            }
+            if (!any) return false;
+            value = Mathf.Clamp(best * sensitivity, -1, 1);
             value = Mathf.Abs(value) <= deadZone ? 0 : Mathf.Sign(value) * Mathf.InverseLerp(deadZone, 1, Mathf.Abs(value));
             return true;
         }

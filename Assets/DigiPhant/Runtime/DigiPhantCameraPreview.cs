@@ -13,6 +13,11 @@ namespace DigiPhant
         public bool autoStartBridge = true;
         [Range(0, 8)] public int cameraIndex;
         public bool showPreview = true;
+        [Tooltip("Show the camera like a mirror, so leaning right moves your picture right.")]
+        public bool mirrorPreview = true;
+        // ABA's bridge sends its preview already mirrored (with section lines and readable labels).
+        bool bridgeMirrors;
+        bool MirrorHere => mirrorPreview && !bridgeMirrors;
         public string Status { get; private set; } = "Starting camera...";
         public bool HasLiveFrame => texture != null && Time.realtimeSinceStartup - lastFrame < 2;
         public Texture2D PreviewTexture => HasLiveFrame ? texture : null;
@@ -55,7 +60,7 @@ namespace DigiPhant
             if (texture == null) texture = new Texture2D(2, 2, TextureFormat.RGB24, false);
             if (!ImageConversion.LoadImage(texture, bytes, false)) return false;
             lastFrame = now;
-            Status = "Live camera · unmirrored";
+            Status = mirrorPreview || bridgeMirrors ? "Live camera · mirrored" : "Live camera · unmirrored";
             return true;
         }
         public void PollPreview(float now)
@@ -91,6 +96,15 @@ namespace DigiPhant
             }
             else if (texture != null && !HasLiveFrame) Status = "Camera feed interrupted";
         }
+        /// <summary>The camera picture, fitted to the area and mirrored if <see cref="mirrorPreview"/>.</summary>
+        void DrawFrame(Rect area)
+        {
+            float aspect = (float)texture.width / Mathf.Max(1, texture.height);
+            float w = area.width, h = w / aspect;
+            if (h > area.height) { h = area.height; w = h * aspect; }
+            var fitted = new Rect(area.x + (area.width - w) * .5f, area.y + (area.height - h) * .5f, w, h);
+            GUI.DrawTextureWithTexCoords(fitted, texture, MirrorHere ? new Rect(1, 0, -1, 1) : new Rect(0, 0, 1, 1));
+        }
         void LaunchBridge()
         {
 #if UNITY_EDITOR
@@ -99,15 +113,22 @@ namespace DigiPhant
                 ? ".venv/Scripts/python.exe" : ".venv/bin/python");
             if (!File.Exists(executable) || !File.Exists(Path.Combine(folder, "pose_landmarker_full.task")))
             { Status = "Camera setup needed: follow DigiPhantStarter/README.md section 3."; return; }
+            // ABA: our bridge (ABATracking/bridge_head_tilt.py: the same bridge, with head-tilt steering,
+            // performers by camera section and a mirrored preview) runs with the starter's Python and
+            // model when it's in the project.
+            string script = "bridge.py", workingFolder = folder;
+            string aba = Path.GetFullPath(Path.Combine(Application.dataPath, "../ABATracking"));
+            bridgeMirrors = File.Exists(Path.Combine(aba, "bridge_head_tilt.py"));
+            if (bridgeMirrors) { script = "bridge_head_tilt.py"; workingFolder = aba; }
             try
             {
                 lock (outputLock) bridgeOutput = "";
                 // WorkingDirectory makes all arguments fixed filenames or validated integers.
                 var info = new ProcessStartInfo(executable,
-                    "-u bridge.py --no-window --people " + controller.performerCount +
+                    "-u " + script + " --no-window --people " + controller.performerCount +
                     " --camera " + Mathf.Clamp(cameraIndex, 0, 8) + " --port " + controller.port)
                 {
-                    WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true,
+                    WorkingDirectory = workingFolder, UseShellExecute = false, CreateNoWindow = true,
                     RedirectStandardOutput = true, RedirectStandardError = true
                 };
                 ownedBridge = new Process { StartInfo = info };
@@ -162,7 +183,7 @@ namespace DigiPhant
             float height = Mathf.Min(width * .75f, Screen.height * .25f);
             Rect picture = GUILayoutUtility.GetRect(width, height, GUILayout.ExpandWidth(true));
             GUI.DrawTexture(picture, Texture2D.blackTexture, ScaleMode.StretchToFill, false);
-            if (HasLiveFrame) GUI.DrawTexture(picture, texture, ScaleMode.ScaleToFit);
+            if (HasLiveFrame) DrawFrame(picture);
             GUILayout.BeginHorizontal();
             GUILayout.Label(Status, new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 11 });
             if (GUILayout.Button("Retry", GUILayout.Width(54))) BeginPreview();
@@ -178,7 +199,7 @@ namespace DigiPhant
             GUI.Label(new Rect(box.x + 10, box.y + 5, width - 20, 22), "CAMERA PREVIEW");
             var picture = new Rect(box.x + 8, box.y + 30, width - 16, height - 12);
             GUI.DrawTexture(picture, Texture2D.blackTexture, ScaleMode.StretchToFill, false);
-            if (HasLiveFrame) GUI.DrawTexture(picture, texture, ScaleMode.ScaleToFit);
+            if (HasLiveFrame) DrawFrame(picture);
             var labelStyle = new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 11 };
             GUI.Label(new Rect(box.x + 8, box.y + height + 22, width - 75, 55), Status, labelStyle);
             if (GUI.Button(new Rect(box.xMax - 62, box.y + height + 30, 54, 26), "Retry")) BeginPreview();

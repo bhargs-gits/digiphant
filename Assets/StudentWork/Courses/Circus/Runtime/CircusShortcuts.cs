@@ -62,6 +62,13 @@ namespace ABA.Circus
                     JumpTo(stop);
         }
 
+        /// <summary>Jump to a stop by name ("End of the World" or "Garden"), as if its number key was pressed.</summary>
+        public void JumpTo(string label)
+        {
+            int i = System.Array.FindIndex(Stops, s => s.label == label);
+            if (i >= 0) JumpTo(Stops[i]);
+        }
+
         void JumpTo(Stop stop)
         {
             var travel = path.travelRoot;

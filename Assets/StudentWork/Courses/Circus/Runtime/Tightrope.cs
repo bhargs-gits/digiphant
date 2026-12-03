@@ -42,33 +42,35 @@ namespace ABA.Circus
 
         [Header("Balance")]
         [Tooltip("How far off the centre line (units) before the elephant falls.")]
-        [Min(.2f)] public float fallDistance = 1.15f;
+        [Min(.2f)] public float fallDistance = 1.6f;
         [Tooltip("Below this distance off-centre the elephant is steady.")]
-        [Min(0)] public float wobbleStart = .3f;
+        [Min(0)] public float wobbleStart = .5f;
         [Tooltip("Sideways speed (units/s) at full lean.")]
-        [Min(0)] public float balanceSpeed = 1.4f;
+        [Min(0)] public float balanceSpeed = 2.6f;
+        [Tooltip("How strongly a lean counts: above 1, a partial lean already gives the full sideways speed.")]
+        [Min(.1f)] public float leanGain = 1.8f;
         [Tooltip("How quickly being off-centre tips the elephant further (per second).")]
-        [Min(0)] public float instability = .35f;
+        [Min(0)] public float instability = .12f;
         [Tooltip("Roll (degrees) when just about to fall.")]
-        [Range(0, 45)] public float maxRoll = 22;
+        [Range(0, 45)] public float maxRoll = 18;
         [Tooltip("How much of the elephant's roll tilts the camera.")]
-        [Range(0, 1)] public float cameraTilt = .35f;
+        [Range(0, 1)] public float cameraTilt = 0;
 
         [Header("Wind")]
         public bool windEnabled = true;
         [Tooltip("Peak sideways push of a gust (units/s).")]
-        [Min(0)] public float gustStrength = .9f;
-        [Min(0)] public float warningSeconds = 1f;
-        [Min(.1f)] public float gustSeconds = 1.8f;
-        [Min(0)] public float minPause = 2, maxPause = 3.5f;
+        [Min(0)] public float gustStrength = .45f;
+        [Min(0)] public float warningSeconds = 1.6f;
+        [Min(.1f)] public float gustSeconds = 1.6f;
+        [Min(0)] public float minPause = 4, maxPause = 6;
         [Tooltip("Calm time after stepping onto the rope before the first gust.")]
-        [Min(0)] public float firstGustAfter = 2f;
+        [Min(0)] public float firstGustAfter = 4;
         [Tooltip("Chance that the next gust comes from the other side.")]
-        [Range(0, 1)] public float flipChance = .7f;
-        [Tooltip("Extra gust strength per unit/s the elephant walks along the rope (0.2: walking ~1.35x, running ~1.9x).")]
-        [Min(0)] public float gustPerSpeed = .2f;
+        [Range(0, 1)] public float flipChance = .5f;
+        [Tooltip("Extra gust strength per unit/s the elephant walks along the rope (0.08: walking ~1.15x, running ~1.35x).")]
+        [Min(0)] public float gustPerSpeed = .08f;
         [Tooltip("How much walking speed shortens the calm between gusts, per unit/s.")]
-        [Min(0)] public float pauseShrinkPerSpeed = .15f;
+        [Min(0)] public float pauseShrinkPerSpeed = .05f;
         [Tooltip("No new gust starts this close to the far platform.")]
         [Min(0)] public float noGustNearEnd = 4;
 
@@ -194,7 +196,7 @@ namespace ABA.Circus
 
             // Steering since last frame tells us how hard the performer is leaning.
             float turnRate = locomotion ? Mathf.Max(1, locomotion.turnDegreesPerSecond) : 60;
-            float lean = Mathf.Clamp(Mathf.DeltaAngle(setYaw, yaw) / (turnRate * Mathf.Min(dt, .1f)), -1, 1);
+            float lean = Mathf.Clamp(Mathf.DeltaAngle(setYaw, yaw) / (turnRate * Mathf.Min(dt, .1f)) * leanGain, -1, 1);
 
             float speed = Mathf.Max(0, (local.z - lastZ) / dt);
             lastZ = local.z;

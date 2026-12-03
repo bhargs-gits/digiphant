@@ -73,6 +73,8 @@ namespace ABA.Circus
             public float heading;
             public float length = 6, halfWidth = 4;
             public float pullSpeed = 1.2f, turnSpeed = 30;
+            [Tooltip("Only guide the elephant while it's walking (so it doesn't slide while standing still).")]
+            public bool whileWalking;
         }
 
         public Transform travelRoot;
@@ -118,6 +120,8 @@ namespace ABA.Circus
             Vector3 local3 = transform.InverseTransformPoint(travelRoot.position);
             Vector2 p = new Vector2(local3.x, local3.z);
             float yaw = Mathf.DeltaAngle(transform.eulerAngles.y, travelRoot.eulerAngles.y);
+            // How fast the elephant is walking (for funnels that only guide while walking).
+            float walking = dt > 0 && hasLast ? Mathf.Clamp01((p - lastPoint).magnitude / dt / .6f) : 0;
 
             foreach (var f in funnels)
             {
@@ -125,8 +129,9 @@ namespace ABA.Circus
                 float along = Vector2.Dot(rel, dir), across = Vector2.Dot(rel, right);
                 if (along < 0 || along > f.length || Mathf.Abs(across) > f.halfWidth) continue;
                 if (Mathf.Abs(Mathf.DeltaAngle(yaw, f.heading)) >= 90) continue; // only when walking toward it
-                across = Mathf.MoveTowards(across, 0, f.pullSpeed * dt);
-                yaw = Mathf.MoveTowardsAngle(yaw, f.heading, f.turnSpeed * dt);
+                float k = f.whileWalking ? walking : 1;
+                across = Mathf.MoveTowards(across, 0, f.pullSpeed * k * dt);
+                yaw = Mathf.MoveTowardsAngle(yaw, f.heading, f.turnSpeed * k * dt);
                 p = f.origin + dir * along + right * across;
             }
 
@@ -177,7 +182,12 @@ namespace ABA.Circus
             world.y = travelRoot.position.y;
             Vector3 euler = travelRoot.eulerAngles;
             travelRoot.SetPositionAndRotation(world, Quaternion.Euler(euler.x, transform.eulerAngles.y + yaw, euler.z));
+            lastPoint = p;
+            hasLast = true;
         }
+
+        Vector2 lastPoint;
+        bool hasLast;
 
         // ------------------------------------------------------------------ geometry
 

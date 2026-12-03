@@ -259,6 +259,16 @@ namespace ABA.Circus
             }
         }
 
+        CircusRoles roles;
+        bool HandUpWalking
+        {
+            get
+            {
+                if (!roles) roles = FindAnyObjectByType<CircusRoles>();
+                return roles && roles.handUpWalking;
+            }
+        }
+
         string Name(int i) => i < names.Length && !string.IsNullOrEmpty(names[i]) ? names[i] : "P" + (i + 1);
 
         bool Seated => controller && controller.upperBodyOnly;
@@ -266,15 +276,14 @@ namespace ABA.Circus
         /// <summary>The movement in words, for the movement mode chosen in the DigiPhant panel.</summary>
         string MoveLabel(Move m)
         {
-            bool seated = Seated;
             switch (m)
             {
-                case Move.LeftHandUp: return "Left hand up";
-                case Move.LeftHandDown: return "Left hand down";
-                case Move.LeanLeft: return seated ? "Tilt your shoulders left" : "Lean left";
-                case Move.LeanRight: return seated ? "Tilt your shoulders right" : "Lean right";
-                case Move.Sway: return seated ? "Tilt your shoulders left or right" : "Lean left or right";
-                case Move.Steps: return "Raise your hands in turn";
+                case Move.LeftHandUp: return HandUpWalking ? "A hand up to go faster" : "Left hand up";
+                case Move.LeftHandDown: return HandUpWalking ? "Hands down" : "Left hand down";
+                case Move.LeanLeft: return "Tilt your head left";
+                case Move.LeanRight: return "Tilt your head right";
+                case Move.Sway: return "Tilt your head left or right";
+                case Move.Steps: return HandUpWalking ? "A hand up to walk" : "Raise your hands in turn";
                 case Move.RightHandUpDown: return "Right hand up";
                 case Move.RightHandHighThenDrop: return "Right hand up high, then down";
                 case Move.HandsApart: return "Spread your hands apart";
@@ -584,18 +593,25 @@ namespace ABA.Circus
         {
             // Pose. Arms are keyframes of (elbow, hand) relative to the shoulder, x pointing outward.
             float lean = 0;
+            float headTilt = 0;                // steering is a head tilt: only the head turns
             float armL = 0, armR = 0;          // 0 down, 1 up
             float spread = -1;                 // >= 0: both arms from together (0) to apart (1)
-            bool hiBody = false, hiL = false, hiR = false;
+            bool hiBody = false, hiHead = false, hiL = false, hiR = false;
             switch (m)
             {
                 case Move.LeftHandUp: armL = RaiseAndHold(t, 2.6f); hiL = true; break;
                 case Move.LeftHandDown: armL = .5f - .5f * RaiseAndHold(t, 2.6f); hiL = true; break;
-                case Move.LeanLeft: lean = -16 * RaiseAndHold(t, 2.6f); hiBody = true; break;
-                case Move.LeanRight: lean = 16 * RaiseAndHold(t, 2.6f); hiBody = true; break;
-                case Move.Sway: lean = 14 * Mathf.Sin(t * Mathf.PI * 2 / 2.4f); hiBody = true; break;
+                case Move.LeanLeft: headTilt = -22 * RaiseAndHold(t, 2.6f); hiHead = true; break;
+                case Move.LeanRight: headTilt = 22 * RaiseAndHold(t, 2.6f); hiHead = true; break;
+                case Move.Sway: headTilt = 20 * Mathf.Sin(t * Mathf.PI * 2 / 2.4f); hiHead = true; break;
                 case Move.Steps:
                 {
+                    if (HandUpWalking)
+                    {
+                        // Walking is a hand up (either hand): raise one and hold it.
+                        armR = RaiseAndHold(t, 2.6f); hiR = true;
+                        break;
+                    }
                     float s = Mathf.Sin(t * Mathf.PI * 2 / 1.2f);
                     // Legs are moved with the arms: hands up in turn, never stomping.
                     armL = .5f + .5f * s; armR = .5f - .5f * s; hiL = hiR = true;
@@ -617,6 +633,9 @@ namespace ABA.Circus
             Vector2 P(Vector2 v) => new Vector2(origin.x + v.x * s_, origin.y - v.y * s_);
             float a = -lean * Mathf.Deg2Rad;
             Vector2 R(Vector2 v) => new Vector2(v.x * Mathf.Cos(a) - v.y * Mathf.Sin(a), v.x * Mathf.Sin(a) + v.y * Mathf.Cos(a));
+            // The head tilts on the neck, on top of any body lean.
+            float ha = a - headTilt * Mathf.Deg2Rad;
+            Vector2 RH(Vector2 v) => new Vector2(v.x * Mathf.Cos(ha) - v.y * Mathf.Sin(ha), v.x * Mathf.Sin(ha) + v.y * Mathf.Cos(ha));
 
             float limb = .07f * s_;
             Color glow = new Color(accent.r, accent.g, accent.b, .55f);
@@ -654,7 +673,7 @@ namespace ABA.Circus
                 Vector2 shoulder = hip + R(new Vector2(side * .1f, .29f));
                 arms[i] = (shoulder, shoulder + R(elbow), shoulder + R(hand));
             }
-            Vector2 head = hip + R(new Vector2(0, .44f));
+            Vector2 head = hip + R(new Vector2(0, .35f)) + RH(new Vector2(0, .09f));
             float headR = .095f * s_;
             float hem = seated ? -.05f : -.17f;
 
@@ -668,6 +687,7 @@ namespace ABA.Circus
                 Dress(P, hip, hem, lean, s_, .035f, glow);
                 Dot(P(head), headR * 1.6f, glow);
             }
+            else if (hiHead) Dot(P(head), headR * 1.6f, glow);
 
             // Legs (and a stool when seated): cream stockings and red shoes.
             if (seated) Line(P(new Vector2(-.2f, .27f)), P(new Vector2(.2f, .27f)), limb * .5f, new Color(Ink.r, Ink.g, Ink.b, .3f));
@@ -686,17 +706,17 @@ namespace ABA.Circus
             // Yarn pigtails, face, fringe, eyes and cheeks.
             for (int side = -1; side <= 1; side += 2)
             {
-                Vector2 root = head + R(new Vector2(side * .08f, .02f));
-                Vector2 tip = head + R(new Vector2(side * .17f, -.07f));
+                Vector2 root = head + RH(new Vector2(side * .08f, .02f));
+                Vector2 tip = head + RH(new Vector2(side * .17f, -.07f));
                 Line(P(root), P(tip), limb * 1.15f, DollHair);
                 Dot(P(tip), limb * .55f, DollHair);
             }
-            Dot(P(head + R(new Vector2(0, .012f))), headR * 1.08f, DollHair);
-            Dot(P(head - R(new Vector2(0, .012f))), headR, DollSkin);
+            Dot(P(head + RH(new Vector2(0, .012f))), headR * 1.08f, DollHair);
+            Dot(P(head - RH(new Vector2(0, .012f))), headR, DollSkin);
             for (int side = -1; side <= 1; side += 2)
             {
-                Dot(P(head + R(new Vector2(side * .035f, -.005f))), .014f * s_, DollEye);
-                Dot(P(head + R(new Vector2(side * .055f, -.04f))), .015f * s_, DollCheek);
+                Dot(P(head + RH(new Vector2(side * .035f, -.005f))), .014f * s_, DollEye);
+                Dot(P(head + RH(new Vector2(side * .055f, -.04f))), .015f * s_, DollCheek);
             }
 
             // Arms on top: short sleeves, then bare arms and hands.

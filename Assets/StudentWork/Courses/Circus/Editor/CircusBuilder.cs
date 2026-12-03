@@ -231,6 +231,14 @@ namespace ABA.Circus.EditorTools
                 funnels.Add(new CircusPath.Funnel { name = "Into the " + name, origin = a - ta * 6, heading = CircusPath.Heading(ta), length = 6, halfWidth = 4 });
                 funnels.Add(new CircusPath.Funnel { name = "Back into the " + name, origin = b + tb * 6, heading = CircusPath.Heading(-tb), length = 6, halfWidth = 4 });
             }
+            // The fork on the far platform: walk with a little lean toward a door and the elephant is
+            // guided to it from anywhere on the platform (the funnels above only reach a narrow band).
+            foreach (float side in new[] { -1f, 1f })
+                funnels.Add(new CircusPath.Funnel
+                {
+                    name = side < 0 ? "Fork: left door" : "Fork: right door", origin = new Vector2(side * DoorX, RopeEnd + 1), heading = 0,
+                    length = BackdropFront - RopeEnd - 1, halfWidth = DoorX - .5f, pullSpeed = 2.2f, turnSpeed = 45, whileWalking = true,
+                });
             path.funnels = funnels.ToArray();
             path.obstacles = obstacles.ToArray();
             path.walls = walls.ToArray();
