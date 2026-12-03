@@ -177,7 +177,9 @@ namespace ABA.Circus.EditorTools
             float half = Mathf.Max(width, length) * .5f, margin = .3f;
             float ropeHalf = tightrope.fallDistance + .6f;
             float tunnelHalf = Mathf.Max(.8f, prettyTunnel.FloorHalfWidth - prettyTunnel.MaxLipCurl * .25f - width * .5f - .25f);
-            float doorHalf = Mathf.Max(.2f, doorWidth * .5f - width * .5f - .15f);
+            // Generous on purpose: the user kept snagging on the doorways and tunnel sides, and asked for it to
+            // be easy to walk through even if the elephant brushes a little into the frame or the felt.
+            float doorHalf = Mathf.Max(.6f, doorWidth * .5f - width * .5f + .55f);
             float ropeCamHeight = floor + height * 1.35f, ropeCamBack = length * .5f + 8;
             float tunnelCamHeight = floor + Mathf.Min(height * 1.05f, doorHeight - 1f);
 
@@ -213,9 +215,9 @@ namespace ABA.Circus.EditorTools
                 Rope("Far platform", FarHalfWidth - half - margin, RopeEnd + 1, BackdropFront - half - margin, 180, .4f),
                 // Tunnels before the open areas: just outside a doorway, the tunnel's camera carries the
                 // elephant out before the open-area camera takes over.
-                Tube("Pretty tunnel", pretty, Mathf.Min(1.6f, tunnelHalf)),
-                Tube("Nasty tunnel", nasty, Mathf.Min(1.3f, tunnelHalf - .4f)),
-                Tube("Nasty connector", connector, Mathf.Min(1.3f, tunnelHalf - .4f)),
+                Tube("Pretty tunnel", pretty, tunnelHalf + .55f),
+                Tube("Nasty tunnel", nasty, tunnelHalf + .25f),
+                Tube("Nasty connector", connector, tunnelHalf + .25f),
                 Open("End of the World", WorldWestX, -AreaInnerX, AreaEdgeZ, WorldNorthZ),
                 Open("Garden", AreaInnerX, GardenEastX, AreaEdgeZ, GardenNorthZ),
             };
@@ -228,8 +230,8 @@ namespace ABA.Circus.EditorTools
             {
                 Vector2 a = route.points[0], a2 = route.points[1], b = route.points[^1], b2 = route.points[^2];
                 Vector2 ta = (a2 - a).normalized, tb = (b - b2).normalized;
-                funnels.Add(new CircusPath.Funnel { name = "Into the " + name, origin = a - ta * 6, heading = CircusPath.Heading(ta), length = 6, halfWidth = 4 });
-                funnels.Add(new CircusPath.Funnel { name = "Back into the " + name, origin = b + tb * 6, heading = CircusPath.Heading(-tb), length = 6, halfWidth = 4 });
+                funnels.Add(new CircusPath.Funnel { name = "Into the " + name, origin = a - ta * 7, heading = CircusPath.Heading(ta), length = 7, halfWidth = 5, pullSpeed = 3, turnSpeed = 60 });
+                funnels.Add(new CircusPath.Funnel { name = "Back into the " + name, origin = b + tb * 7, heading = CircusPath.Heading(-tb), length = 7, halfWidth = 5, pullSpeed = 3, turnSpeed = 60 });
             }
             // The fork on the far platform: walk with a little lean toward a door and the elephant is
             // guided to it from anywhere on the platform (the funnels above only reach a narrow band).
@@ -244,8 +246,7 @@ namespace ABA.Circus.EditorTools
             path.walls = walls.ToArray();
             var gardenRegion = Array.Find(path.regions, r => r.name == "Garden");
             gardenRegion.cameraBounds = Rect.MinMaxRect(AreaInnerX + .6f, AreaEdgeZ + .6f, GardenEastX - .6f, GardenNorthZ - .6f);
-            float glasshouseReach = GlasshouseRadius / Mathf.Cos(Mathf.PI / 8) + .8f;
-            gardenRegion.cameraKeepOut = new[] { new Rect(GlasshouseCenter - Vector2.one * glasshouseReach, Vector2.one * glasshouseReach * 2) };
+            gardenRegion.cameraKeepOut = HatKeepOut();
             // Keep the chase camera in front of the paper walls that hold the tunnel mouths.
             var worldRegion = Array.Find(path.regions, r => r.name == "End of the World");
             worldRegion.cameraBounds = Rect.MinMaxRect(VoidWestX, AreaEdgeZ + .6f, -AreaInnerX - .6f, VoidNorthZ);
@@ -1394,7 +1395,7 @@ namespace ABA.Circus.EditorTools
         // a hedged head with a glowing border, ears of glowing blue flowers (pink inside), lotus-pond
         // eyes ringed by pumpkin lanterns, white flower tusks, and a lamp-lit gravel trunk that curls
         // down to the nasty tunnel's door (the trunk's tip) through a wisteria pergola and over an
-        // iron bridge. A domed glasshouse is its forehead. Round it: a fountain plaza, meadows of
+        // iron bridge. It wears a giant Santa hat. Round it: a fountain plaza, meadows of
         // glowing flowers, ferns, topiaries, red-blossom trees, a moon garden and a dark treeline.
         const float GardenEastX = 88, GardenNorthZ = 172;
         // The face follows a cartoon elephant-face drawing: a round head, small low eyes, rounded
@@ -1412,8 +1413,11 @@ namespace ABA.Circus.EditorTools
         // its tip; mirrored for the right.
         static readonly Vector3[] TuskLeft = { new(45.1f, 129.9f, 5f), new(43f, 129.1f, 7.1f), new(41.5f, 128.1f, 6.6f), new(40f, 126.8f, 4.8f), new(38.7f, 126.1f, 4f),
                                                new(37.2f, 125.6f, 3.1f), new(35.7f, 125.4f, 2.5f), new(34.4f, 125.5f, 1.5f), new(33.6f, 125.6f, .3f) };
-        static readonly Vector2 GlasshouseCenter = new Vector2(51.4f, 150.6f);
-        const float GlasshouseRadius = 3.9f;
+        // The Santa hat: its fur brim follows the crown of the head between the ears (degrees round
+        // the head, and how far out from the head hedge), and its body flops over to the right, the
+        // pompom above the right ear.
+        const float HatBrimFrom = 54, HatBrimTo = 126, HatBrimOut = .6f, HatBrimWidth = 4;
+        static readonly Vector2[] HatBodyKeys = { new(51.4f, 156.2f), new(52.4f, 160.8f), new(55.2f, 165f), new(59.6f, 167.8f), new(64.4f, 168.2f), new(68f, 166.4f) };
         static readonly Vector2 PlazaCenter = new Vector2(69, 107.5f);
         const float StreamZ = 100, TallHedge = 9, LowHedge = 4.5f, BoundaryThickness = 1.6f;
         static readonly Vector2 RevealTrigger = new Vector2(51.4f, 140.5f);
@@ -1437,7 +1441,7 @@ namespace ABA.Circus.EditorTools
             g.AddComponent<MeshFilter>();
             var renderer = g.AddComponent<MeshRenderer>();
             renderer.sharedMaterials = new[] { m.hedge, m.gravel, m.water, m.foliage, m.blueFlower, m.whiteFlower, m.pumpkin, m.bark, m.blossom, m.glow, m.moon,
-                                               m.iron, m.lamp, m.stone, m.glassPink, m.glassBlue, m.ornament };
+                                               m.iron, m.lamp, m.stone, m.ornament };
             var garden = g.AddComponent<GardenMeshes>();
             garden.floor = floor;
 
@@ -1616,11 +1620,22 @@ namespace ABA.Circus.EditorTools
             for (float z = AreaEdgeZ - 6; z < north + 2; z += R(3.2f, 4.6f))
                 for (int row = 0; row < 2; row++)
                     conifers.Add(new Vector3(east + 3.5f + row * 5.5f + R(-1, 1), z + R(-1, 1), R(11, 19)));
-            // Taller firs rising over the tall west hedge (north of where the connector tunnel turns
-            // in, which keeps to x < 3 up there) and over the south hedge, east of the tunnels, so
-            // the sky above those hedges isn't bare.
-            for (float z = 127; z < north + 2; z += R(3.6f, 5))
-                conifers.Add(new Vector3(west - 6 + R(-.4f, .4f), z, R(13, 16)));
+            // West of the tall west hedge the connector tunnel leaves no room for trees on the ground,
+            // so a forest stands on top of the thicket that covers it: staggered rows from the hedge
+            // back toward the End of the World, rising whole over the hedge (as thick as the east
+            // treeline) instead of just their tips poking out of the thicket. The front row keeps its
+            // skirts behind the hedge's garden face; the back rows still fill the overhead reveal.
+            // (Its own random stream, so the rest of the garden's layout doesn't shift.)
+            var raisedConifers = new List<Vector4>();
+            var forestRandom = new Random(97);
+            float F(float a, float b) => a + (float)forestRandom.NextDouble() * (b - a);
+            float thicketCrown = thicketBase + (thicketTop - thicketBase) * .85f - .1f;
+            int lane = 0;
+            for (float x = west - 4; x > -6; x -= F(4.2f, 4.8f), lane++)
+                for (float z = south + 1.5f + (lane % 2) * 1.9f + F(0, .8f); z < north + 6; z += F(3.4f, 4.3f))
+                    raisedConifers.Add(new Vector4(x + F(-.7f, .7f), z + F(-.6f, .6f), F(9.5f, 14), thicketCrown));
+            for (float z = 127; z < north + 2; z += R(3.6f, 5)) { R(0, 1); R(0, 1); }   // the old ground row's draws, so later R() values stay put
+            // Taller firs rising over the south hedge, east of the tunnels, so the sky above it isn't bare.
             for (float x = 40; x < east + 4; x += R(3.6f, 5))
                 conifers.Add(new Vector3(x, south - 6 + R(-.4f, .4f), R(13, 17)));
 
@@ -1783,7 +1798,7 @@ namespace ABA.Circus.EditorTools
                     var (p, _) = Sample(arc, arcLength * i / (count - 1));
                     Vector2 inward = (HeadCenter - p).normalized;
                     Vector2 q = p + inward * 2.6f;
-                    if (Vector2.Distance(q, GlasshouseCenter) < GlasshouseRadius + 2 || OnTusk(q)) continue;
+                    if (OnTusk(q)) continue;
                     Pumpkin(q, .3f, inward, true, .34f);
                 }
             }
@@ -1930,39 +1945,32 @@ namespace ABA.Circus.EditorTools
                     pools.Add(new GardenMeshes.LightPool { position = new Vector2(tusk[i].x, tusk[i].y), radius = Mathf.Max(1, tusk[i].z * .5f), color = new Color(.75f, .82f, 1f) * .1f });
             }
 
-            // The glasshouse, on the forehead: eight walls of pink and blue glowing panes under a glass dome.
-            garden.glasshouses = new[] { new GardenMeshes.Glasshouse { position = GlasshouseCenter, radius = GlasshouseRadius, wallHeight = 3.6f, domeHeight = 2.8f, door = Vector2.down } };
+            // The Santa hat, on top of the head: a white fur brim along the crown between the ears, and
+            // a red body slumped back from it that flops over to the right, its pompom above the right
+            // ear. The elephant can't walk into it (walls along the brim and the body's two edges).
             {
-                float corner = GlasshouseRadius / Mathf.Cos(Mathf.PI / 8) + .25f;
-                var ring = new Vector2[9];
-                for (int i = 0; i <= 8; i++)
+                var hat = SantaHat();
+                garden.santaHats = new[] { hat };
+                AddWalls(walls, hat.brim, hat.brimWidth * .5f + body + .1f);
+                clear.Add(new GardenFlora.Clear { line = hat.brim, halfWidth = hat.brimWidth * .5f + .3f });
+                var left = new List<Vector2>();
+                var right = new List<Vector2>();
+                foreach (var (p, side, halfWidth) in HatBodySamples(hat, 1))
                 {
-                    float a = -Mathf.PI * .5f + (i + .5f) / 8 * Mathf.PI * 2;
-                    ring[i] = GlasshouseCenter + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * corner;
+                    left.Add(p - side * halfWidth);
+                    right.Add(p + side * halfWidth);
+                    clear.Add(new GardenFlora.Clear { line = new[] { p }, halfWidth = halfWidth + .2f });
                 }
-                AddWalls(walls, ring, body + .3f);
-                // Behind it, where its keep-out meets the head hedge's, the two leave a narrow wedge
-                // either side that could pinch the elephant against the hedge. A short wall across
-                // each wedge, a little way in from its tip, blunts it.
-                {
-                    float r1 = HeadRadii.x - (1.1f * .5f + body + .25f), r2 = corner + body + .3f;
-                    float d = Vector2.Distance(HeadCenter, GlasshouseCenter);
-                    Vector2 up = (GlasshouseCenter - HeadCenter) / d, across0 = new Vector2(up.y, -up.x);
-                    float y = (r1 * r1 - r2 * r2 + d * d) / (2 * d), x = Mathf.Sqrt(Mathf.Max(0, r1 * r1 - y * y));
-                    foreach (float side in new[] { -1f, 1f })
-                    {
-                        Vector2 tip = HeadCenter + up * y + across0 * side * x;
-                        Vector2 opens = ((tip - GlasshouseCenter).normalized - (tip - HeadCenter).normalized).normalized;
-                        Vector2 across = new Vector2(-opens.y, opens.x);
-                        Vector2 c = tip + opens * 1.1f;
-                        AddWalls(walls, new[] { c - across * 1.5f, c + across * 1.5f }, .5f);
-                    }
-                }
-                clear.Add(new GardenFlora.Clear { line = new[] { GlasshouseCenter }, halfWidth = corner + .4f });
-                pools.Add(new GardenMeshes.LightPool { position = GlasshouseCenter, radius = 9, color = new Color(1f, .45f, .8f) * .12f });
-                PointLight("Glasshouse Glow", t, Flat(GlasshouseCenter + Vector2.down * (corner + 1.5f), floor + 2.5f), new Color(1f, .55f, .85f), 7, 10); lightCount++;
-                foreach (float side in new[] { -1f, 1f })
-                    Topiary(GlasshouseCenter + new Vector2(side * 2.2f, -corner - .9f), GardenMeshes.TopiaryShape.Ball, 1.9f, true);
+                AddWalls(walls, left.ToArray(), body + .3f);
+                AddWalls(walls, right.ToArray(), body + .3f);
+                Vector2 pompom = HatPompom(hat);
+                obstacles.Add(new Vector3(pompom.x, pompom.y, hat.pompomRadius + .4f + body));
+                clear.Add(new GardenFlora.Clear { line = new[] { pompom }, halfWidth = hat.pompomRadius + .4f });
+                // Lit from inside the head, so the fur glows over the face, and from above for the overhead view.
+                Vector2 front = HeadCenter + Vector2.up * (HeadRadii.y - 5);
+                pools.Add(new GardenMeshes.LightPool { position = front, radius = 7, color = new Color(1f, .8f, .75f) * .1f });
+                PointLight("Santa Hat Light", t, Flat(front, floor + 4.5f), new Color(1f, .88f, .8f), 6, 13); lightCount++;
+                PointLight("Santa Hat Top Light", t, Flat(new Vector2(57, 164), floor + 9), new Color(1f, .92f, .88f), 3, 13); lightCount++;
             }
 
             // ---- round the face
@@ -2028,13 +2036,7 @@ namespace ABA.Circus.EditorTools
             Meadow("Moon Garden", new[] { new Vector2(42, 158.6f), new Vector2(60.8f, 158.6f), new Vector2(65.4f, 162.8f), new Vector2(65.4f, 171), new Vector2(37.4f, 171), new Vector2(37.4f, 162.8f) }, 2.6f,
                    Sp(GardenFlora.Kind.Tulip, new Color(.95f, .95f, 1f), .7f, 2), Sp(GardenFlora.Kind.Orb, new Color(1f, .9f, .6f), 1, 1.5f),
                    Sp(GardenFlora.Kind.Daisy, new Color(.9f, .95f, 1f), .7f, 1.5f), Sp(GardenFlora.Kind.Fern, new Color(.7f, .9f, 1f), .3f, 1));
-            // The moon garden's frame: topiaries and two lamps with a string of lights between.
-            Topiary(new Vector2(41.6f, 167.4f), GardenMeshes.TopiaryShape.Tiered, 3.4f, false);
-            Topiary(new Vector2(61.2f, 167.4f), GardenMeshes.TopiaryShape.Tiered, 3.4f, false);
-            Topiary(new Vector2(46.4f, 169.4f), GardenMeshes.TopiaryShape.Spiral, 3, true);
-            Topiary(new Vector2(56.4f, 169.4f), GardenMeshes.TopiaryShape.Spiral, 3, true);
-            strands.Add(new GardenFlora.Strand { points = new[] { Lamp(new Vector2(44.6f, 160.2f)), Lamp(new Vector2(51.4f, 163.4f), 3.6f, false), Lamp(new Vector2(58.2f, 160.2f)) },
-                                                 sag = .1f, spacing = .3f, color = new Color(1f, .85f, .55f), color2 = new Color(.7f, .85f, 1f), glow = 1 });
+            // (The Santa hat lies over most of the moon garden; its white flowers show round it like snow.)
 
             // Red-blossom trees round the edges, outside the face.
             Tree(new Vector2(17.6f, 95.4f), 8.5f);   // tucked into the corner, clear of the camera when the elephant turns east at the fork
@@ -2042,12 +2044,12 @@ namespace ABA.Circus.EditorTools
             Tree(new Vector2(19.8f, 167.4f), 9);
             Tree(new Vector2(83f, 167.4f), 9);
             Tree(new Vector2(35.4f, 167f), 7.5f);
-            Tree(new Vector2(67.4f, 167f), 7.5f);
+            Tree(new Vector2(76.2f, 168f), 7.5f);   // east of the Santa hat's pompom
             Tree(new Vector2(80.4f, 95.8f), 7);
             // Strings of lights strung between the corner trees and the lamps near them.
             strands.Add(new GardenFlora.Strand { points = new[] { new Vector3(19.8f, floor + 4.8f, 167.4f), new Vector3(35.4f, floor + 4.3f, 167f) }, sag = .12f, spacing = .3f,
                                                  color = new Color(1f, .8f, .5f), color2 = new Color(.6f, .8f, 1f), glow = 1 });
-            strands.Add(new GardenFlora.Strand { points = new[] { new Vector3(67.4f, floor + 4.3f, 167f), new Vector3(83f, floor + 4.8f, 167.4f) }, sag = .12f, spacing = .3f,
+            strands.Add(new GardenFlora.Strand { points = new[] { new Vector3(76.2f, floor + 4.3f, 168f), new Vector3(83f, floor + 4.8f, 167.4f) }, sag = .12f, spacing = .3f,
                                                  color = new Color(1f, .8f, .5f), color2 = new Color(.6f, .8f, 1f), glow = 1 });
 
             // Fireflies drifting over the whole garden.
@@ -2065,6 +2067,7 @@ namespace ABA.Circus.EditorTools
             garden.lampPosts = lampPosts.ToArray();
             garden.arches = arches.ToArray();
             garden.conifers = conifers.ToArray();
+            garden.raisedConifers = raisedConifers.ToArray();
 
             // Night sky: stars, and a big moon low over the north hedge. The light comes from higher up
             // (a storybook cheat), so the hedges don't throw the whole garden into shadow.
@@ -2231,6 +2234,48 @@ namespace ABA.Circus.EditorTools
         }
 
         /// <summary>Points along an ellipse (rotated by tilt degrees) from one angle to another, about every 0.6 units.</summary>
+        static GardenMeshes.SantaHat SantaHat() => new GardenMeshes.SantaHat
+        {
+            brim = EllipseArc(HeadCenter, HeadRadii + Vector2.one * HatBrimOut, 0, HatBrimFrom, HatBrimTo), brimWidth = HatBrimWidth, brimHeight = 3.3f,
+            body = Smooth(HatBodyKeys, 6), bodyWidth = 16.4f, bodyHeight = 6, tipHeight = 1.8f, pompomRadius = 2.3f,
+        };
+
+        /// <summary>Points along the hat body's centre line, about <paramref name="step"/> apart: where, which way is its right, and its half-width there.</summary>
+        static List<(Vector2 point, Vector2 side, float halfWidth)> HatBodySamples(GardenMeshes.SantaHat hat, float step)
+        {
+            float length = PolylineLength(hat.body);
+            int n = Mathf.Max(1, Mathf.CeilToInt(length / step));
+            var result = new List<(Vector2, Vector2, float)>();
+            for (int i = 0; i <= n; i++)
+            {
+                var (p, tangent) = Sample(hat.body, length * i / n);
+                result.Add((p, new Vector2(tangent.y, -tangent.x), GardenMeshes.SantaHatHalfWidth(hat, i / (float)n)));
+            }
+            return result;
+        }
+
+        /// <summary>Where the pompom sits (as GardenMeshes puts it: just past the tip).</summary>
+        static Vector2 HatPompom(GardenMeshes.SantaHat hat) =>
+            hat.body[^1] + (hat.body[^1] - hat.body[^2]).normalized * hat.pompomRadius * .45f;
+
+        /// <summary>
+        /// Boxes inside the hat body, north of its brim, for the chase camera to keep out of (so it
+        /// doesn't end up inside the hat when the elephant faces south at the top of the head). They
+        /// stay inside the hat's walls, so the elephant itself is never in one.
+        /// </summary>
+        static Rect[] HatKeepOut()
+        {
+            var hat = SantaHat();
+            float north = HeadCenter.y + HeadRadii.y + HatBrimOut + HatBrimWidth * .5f;
+            var boxes = new List<Rect>();
+            foreach (var (p, _, halfWidth) in HatBodySamples(hat, 2))
+            {
+                float h = Mathf.Min(halfWidth * .6f, p.y - north);
+                if (h > .8f) boxes.Add(new Rect(p - Vector2.one * h, Vector2.one * h * 2));
+            }
+            return boxes.ToArray();
+        }
+
         static Vector2[] EllipseArc(Vector2 centre, Vector2 radii, float tilt, float fromDegrees, float toDegrees)
         {
             float span = (toDegrees - fromDegrees) * Mathf.Deg2Rad;
@@ -2557,7 +2602,7 @@ namespace ABA.Circus.EditorTools
             public readonly Material canvas, stands, sawdust, curb, ringFloor, bulb, planks, gold, iron, redPaint, rope, streamer, streak, drum, blueBall;
             public readonly Material confetti, ringTeal;
             public readonly Material velvet, pinkGlow, oldWood, rag, root, web, bottle, felt, nastyFelt, silk, tendril, cocoon;
-            public readonly Material hedge, lawn, gravel, water, foliage, blueFlower, whiteFlower, pumpkin, bark, blossom, glow, moon, glassPink, glassBlue, stone, lamp, night, plant, spray, firefly, ornament;
+            public readonly Material hedge, lawn, gravel, water, foliage, blueFlower, whiteFlower, pumpkin, bark, blossom, glow, moon, stone, lamp, night, plant, spray, firefly, ornament;
             public readonly Material sketchFill, sketchInk, sketchMarks, paperGround, paperWall, paperScraps, paperTiles, flake, veil, nightVeil;
 
             public Materials()
@@ -2668,8 +2713,6 @@ namespace ABA.Circus.EditorTools
                 blossom.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                 glow = GlowMaterial("Circus_LanternGlow", Color.white, 0, 1, 2.2f, 0);
                 moon = GlowMaterial("Circus_Moon", new Color(1f, .96f, .84f) * 1.7f, .42f, .45f, 3, .35f);
-                glassPink = Emissive("Circus_GlassPink", new Color(1f, .45f, .75f), 1.15f);
-                glassBlue = Emissive("Circus_GlassBlue", new Color(.35f, .58f, 1f), 1.15f);
                 stone = Lit("Circus_Stone", new Color(.85f, .83f, .8f), CircusTextures.Stone(), 1, .15f);
                 lamp = Emissive("Circus_Lamp", new Color(1f, .82f, .55f), 2.4f);
                 plant = Asset("Circus_GardenPlants");

@@ -12,9 +12,12 @@ Everything is generated in code (geometry, textures, materials). It's inspired b
 
 ## Open it
 
-Open `Assets/StudentWork/Scenes/ABA_Circus.unity` and press Play. Controls work as in `ABA_P2`:
-left hand moves the elephant forward, lean steers. The temporary keyboard drive in the editor
-works too: W/S, A/D, Shift to run, hold F to go three times as fast, R to go back to the start.
+Open `Assets/StudentWork/Scenes/ABA_Circus.unity` and press Play. With body tracking (Camera in
+the DigiPhant panel): P1 tilts their head to steer, P2 raises a hand to walk, P3 raises a hand to go
+faster (see the roles below). The temporary keyboard drive in the editor works too: W/S, A/D, Shift
+to run, Space raises the trunk, hold F to go three times as fast, R to go back to the start. Moving
+with the keys switches the input to Test sliders; choose Camera again to go back to tracking.
+**ABA → Circus → Play from the Garden** presses Play with the elephant just inside the garden.
 Number keys jump ahead (in the editor and development builds): 1 puts the elephant at the End of
 the World, 2 in the garden, each at its tunnel's door as if it had just walked out
 (`CircusShortcuts`, which attaches itself; top-row or keypad numbers).
@@ -24,23 +27,55 @@ the World, 2 in the garden, each at its tunnel's door as if it had just walked o
 `PerformerCues` (attaches itself at Play, no rebuild needed) draws the instructions over the stage
 view. Across the top: where the elephant is and the goal there. Along the bottom: one card per
 person, showing the movement that person should make right now (no subtitle line). The roles are
-the same on the whole course: P1 steering, P2 walking, P3 speed. Legs are always moved with the arms
-(hands up in turn), never by stomping. Leaning is worded for the movement mode chosen in the
-DigiPhant panel (shoulder tilt when seated, leaning when standing). A card flashes when the course
-is waiting on that person:
+P1 steering, P2 walking, P3 speed. In the tunnels (pretty, nasty and the connector) they become a
+steering person, a walking person and a trunk person: P2's hand covers the whole range on its own
+(part way up walks, fully up runs), and P3's card reads "Trunk" and only asks for the trunk when a
+web blocks the way (P3 holds still otherwise). A card flashes when the course is waiting on that person:
 - P1 when the wind blows or the elephant slips on the tightrope, or strays off the End of the
   World's path.
 - P3 when a spider web blocks the nasty tunnel or connector (P3 has the trunk).
 
 The roles are real, not just text: `CircusRoles` (also attaches itself at Play) moves the controls
-at runtime. P1's lean steers (and balances on the rope), P2 moves all four legs, each leg following
-a hand height (left hand: left legs, right hand: right legs) instead of a foot lift, in both
-movement modes, and P3's left hand drives walking forward. P3 also gets the trunk (right hand),
-which tears down the spider webs: P2's right hand moves the right legs, so with the trunk there
-every step would curl it and could tear a web. Head, ears and tail keep the scene's saved people.
-The DigiPhant panel's slider labels (for example "Front left leg · P2") show who has what. To pick
-different people, change `steering`, `speed`, `walking` and `trunk` in `CircusRoles.cs` (and the
-card titles in `PerformerCues.Roles`); `armsMoveLegs` turns the hand-moved legs off.
+at runtime:
+
+| Who | Movement | What it does |
+| --- | --- | --- |
+| P1 steering | Tilt your head left or right | Steers, and balances on the tightrope. Tilting to your right goes right, like a mirror (`mirrorSteering`). About 20 degrees steers fully. |
+| P2 walking | A hand up (either hand; the higher one counts) | Walks forward. The higher the hand, the faster, up to walking pace. In the tunnels it covers the whole range: fully up runs. |
+| P3 speed | A hand up (either hand) | Adds speed on top, up to a run, but only while P2 is walking. Not used in the tunnels. |
+| P3 trunk | Right hand up | Curls the trunk, which tears down the spider webs. Raising the right hand for speed curls it too. |
+
+With one person, that person's higher hand sets the whole range, from a slow walk to a run. The
+legs follow the walk animation (not the hands), so a raised hand doesn't hold that side's legs up.
+Head, ears and tail keep the scene's saved people (they now follow the head tilt too). If the camera
+loses someone for less than a second (`holdLostSeconds`), their last movement is kept, so a
+flicker doesn't stop the elephant. To pick different people, change `steering`, `speed`,
+`walking` and `trunk` in `CircusRoles.cs` (and the card titles in `PerformerCues.Roles`).
+`handUpWalking` off brings back the earlier mapping (P3's left hand drives forward, the walker's
+two hands averaged in the tunnels, legs following P2's hand heights with `armsMoveLegs`), and
+`walkerDrivesInTunnels` keeps P3 on speed in the tunnels too.
+
+### Camera sections and head tilt (`ABATracking/bridge_head_tilt.py`)
+
+Unity starts this tracking script instead of the starter's `bridge.py` whenever it's in the
+project. It loads the instructor's bridge unchanged (same Python environment and pose model, no
+extra setup) and changes only this:
+
+- **Sections:** the camera picture is split into side-by-side sections, one per person (as many as
+  the group size in the panel). Seen in the preview, P1 is the left section, P2 the middle and P3
+  the right; whoever sits in a section is that person, so nobody is followed around or swapped.
+  Someone a little over a line keeps their section; with two people in one, the one nearer its
+  middle counts. The preview shows the lines and P1/P2/P3 labels.
+- **Mirrored preview:** the picture is mirrored like a mirror, with readable labels.
+- **Head tilt:** the Lean channel is the tilt of the line between the ears (or the outer eye
+  corners if the ears can't be seen), in both Full body and Seated modes. If the head can't be
+  seen, steering reads level; the person is still tracked from their body.
+- **Detection:** MediaPipe's pose thresholds are .4 instead of .5, so people further from the
+  camera are found more often.
+
+The webcam gives a 640 x 480 picture (OpenCV on macOS can't ask it for more), so with three people,
+sit about 2 m back with a gap between you, faces lit from the front, and keep raised hands in the
+picture.
 
 Across the middle of the screen, a big message names each new stage and its goal as the elephant
 gets there (the big top, the tightrope, choosing a tunnel, each tunnel, the End of the World, the
@@ -56,8 +91,8 @@ License, `Resources/CircusFonts`). Colours in `SpookyGui` are written as they lo
 panel, line and dot helpers convert them for the project's linear colour space, text does not need it.
 
 Press H to hide or show the instructions, for example for a clean recording. To show names
-instead of P1/P2/P3, change `names` in `PerformerCues.cs`. P1 is the leftmost person in the
-unmirrored camera preview.
+instead of P1/P2/P3, change `names` in `PerformerCues.cs`. P1 is the person in the left section of
+the (mirrored) camera preview.
 
 ## The route
 
@@ -82,16 +117,16 @@ unmirrored camera preview.
 | What happens | Details |
 | --- | --- |
 | Getting on | Walk to the front of the start platform. The elephant is lined up with the rope automatically. |
-| Balancing | On the rope, leaning no longer turns the elephant: it shifts its weight sideways. Off-centre, it slowly tips further, rolls, and the rope and camera sway. |
-| Wind | Before each gust, the streamers on the side the wind comes from lift toward the rope, and a **WIND →** arrow flashes at the top of the screen (about 1.3 seconds). Then the gust pushes the elephant the other way for about 2 seconds, with streaks blowing across. Lean into the wind. |
-| Falling | More than 1.15 units off the rope and the elephant falls. The camera watches it drop, the screen fades, and it starts again on the start platform. |
+| Balancing | On the rope, tilting the head no longer turns the elephant: it shifts its weight sideways (a partial tilt already counts fully, `Lean Gain`). Off-centre, it slowly tips further, rolls, and the rope sways. The camera stays level (`Camera Tilt` 0). |
+| Wind | Before each gust, the streamers on the side the wind comes from lift toward the rope, and a **WIND →** arrow flashes at the top of the screen (about 1.6 seconds). Then the gust pushes the elephant the other way for about 1.6 seconds, with streaks blowing across. Tilt your head into the wind. Gusts are gentle, come every 4 to 6 seconds, and the first waits 4 seconds after you step on. |
+| Falling | More than 1.6 units off the rope and the elephant falls. The camera watches it drop, the screen fades, and it starts again on the start platform. |
 
 The rope is 40 units long and 16 units above the ring floor.
 
 ## How the tunnels play
 
-- Walk toward a door and the elephant is guided into it.
-- Inside, it turns to follow the tunnel's curve by itself. Lean to look around or turn back; it can't walk into the walls.
+- Walk toward a door and the elephant is guided into it. On the far platform both doors guide it from anywhere on the platform while it's walking (the "Fork" funnels): tilt your head a little toward the door you want.
+- Inside, it turns to follow the tunnel's curve by itself. Tilt your head to look around or turn back; it can't walk into the walls.
 - The camera stays behind the elephant along the tunnel's centre line, round the bends.
 - In the garden, the camera follows the elephant's heading. In the End of the World it doesn't turn when the elephant turns: it keeps looking north, into the world, and only follows where the elephant goes (`Fixed Heading` on the End of the World region). Just outside a doorway the tunnel's camera carries the elephant out first.
 
@@ -168,6 +203,20 @@ the course's forward at the top, it's an elephant's face:
 | Where the camera may go | **Circus Path → Garden → Camera Bounds** and **Camera Keep Out** |
 | Lantern glow, moon look | Materials `Circus_LanternGlow`, `Circus_Moon` (shader `ABA/Circus/Glow`) |
 
+### The raincoat
+
+Stepping into the garden, the elephant puts on a glossy yellow rain slicker: back, sides and
+chest down to about the knees with a flared hem, a hood over the top and back of the head (the
+ears poke out), darker piping on every edge and three dark toggles down the chest. It drops on loose
+and settles in a few stop-motion frames, and comes off if the elephant leaves the garden.
+
+It's cut from the elephant's own mesh and skinned to the same bones, so it moves exactly with the
+elephant (`Runtime/ElephantRaincoat.cs`). It lives next to the elephant's mesh, not under
+"Circus Course", so rebuilding the circus keeps it. To put it back or rebuild it (after changing
+the elephant), use **ABA → Circus → Give Elephant a Raincoat in the Garden** and save the scene;
+**Remove Elephant Raincoat** takes it off. The shape (thickness, hem height, flare) is set in
+`Editor/ElephantRaincoatSetup.cs`. The elephant's own mesh, material and prefab are not changed.
+
 ## Layout (course units; X is sideways, Z is forward)
 
 | Part | Where |
@@ -209,7 +258,7 @@ the course's forward at the top, it's an elephant's face:
 
 Select **Circus Course** and look at the **Tightrope** component:
 
-- **Easier or harder:** `Fall Distance` (how far off you can drift), `Gust Strength`, `Balance Speed` (how strongly leaning moves the elephant), `Instability` (how quickly being off-centre gets worse).
+- **Easier or harder:** `Fall Distance` (how far off you can drift), `Gust Strength`, `Balance Speed` (how strongly a head tilt moves the elephant), `Lean Gain` (how much of a tilt counts as a full one), `Instability` (how quickly being off-centre gets worse).
 - **Wind timing:** `Warning Seconds`, `Gust Seconds`, `Min Pause` / `Max Pause` between gusts, `First Gust After`. Untick `Wind Enabled` to switch gusts off.
 - **Look:** `Max Roll`, `Camera Tilt`, `Fall Message`.
 

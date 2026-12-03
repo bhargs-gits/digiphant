@@ -10,7 +10,7 @@ namespace ABA.Circus
     /// The night garden's generated geometry: clipped hedges, topiaries, gravel paths, the stream,
     /// ponds, simple flower beds, pumpkin lanterns, red-blossom trees, a treeline of firs dressed for
     /// Christmas (tinsel, baubles, twinkling lights, star toppers; see CircusOrnament.shader), Victorian
-    /// lamp posts, tiered stone fountains, iron arches, the domed glasshouse, pools of lantern
+    /// lamp posts, tiered stone fountains, iron arches, a giant Santa hat, pools of lantern
     /// light, the stars and the moon. (The richer plants are in <see cref="GardenFlora"/>.) One mesh with a submesh per material
     /// (see <see cref="Part"/>). Rebuilt from the settings whenever the object is enabled, so the
     /// scene only stores the settings. Positions are in the parent's space (the course).
@@ -20,7 +20,7 @@ namespace ABA.Circus
     public class GardenMeshes : MonoBehaviour
     {
         /// <summary>Submesh order; the renderer's materials must follow it.</summary>
-        public enum Part { Hedge, Gravel, Water, Foliage, BlueFlowers, WhiteFlowers, Pumpkin, Bark, Blossom, Glow, Moon, Iron, Lamp, Stone, GlassPink, GlassBlue, Ornament }
+        public enum Part { Hedge, Gravel, Water, Foliage, BlueFlowers, WhiteFlowers, Pumpkin, Bark, Blossom, Glow, Moon, Iron, Lamp, Stone, Ornament }
 
         [Serializable]
         public struct Hedge
@@ -106,14 +106,19 @@ namespace ABA.Circus
         }
 
         [Serializable]
-        public struct Glasshouse
+        public struct SantaHat
         {
-            public Vector2 position;
-            [Tooltip("Centre to the middle of each of its eight walls.")]
-            public float radius;
-            public float wallHeight, domeHeight;
-            [Tooltip("Course XZ direction its door faces.")]
-            public Vector2 door;
+            [Tooltip("Course XZ points along the middle of the white fur brim, end to end.")]
+            public Vector2[] brim;
+            [Tooltip("The brim's width (seen from above) and height.")]
+            public float brimWidth, brimHeight;
+            [Tooltip("Course XZ centre line of the red body, from the middle of the brim to the tip, where the pompom hangs.")]
+            public Vector2[] body;
+            [Tooltip("The body's width (seen from above) where it leaves the brim.")]
+            public float bodyWidth;
+            [Tooltip("How tall the body rises just behind the brim, and how tall it is at the tip.")]
+            public float bodyHeight, tipHeight;
+            public float pompomRadius;
         }
 
         [Serializable]
@@ -139,9 +144,11 @@ namespace ABA.Circus
         public LampPost[] lampPosts = Array.Empty<LampPost>();
         public Fountain[] fountains = Array.Empty<Fountain>();
         public Arch[] arches = Array.Empty<Arch>();
-        public Glasshouse[] glasshouses = Array.Empty<Glasshouse>();
+        public SantaHat[] santaHats = Array.Empty<SantaHat>();
         [Tooltip("Dark fir trees (x, z, height), e.g. a treeline beyond the hedges.")]
         public Vector3[] conifers = Array.Empty<Vector3>();
+        [Tooltip("Fir trees standing on something raised (x, z, height, how far the foot is above the floor), e.g. on top of a thicket.")]
+        public Vector4[] raisedConifers = Array.Empty<Vector4>();
         [Tooltip("Dress the conifers as Christmas trees: tinsel swags with bows, shiny baubles, twinkling fairy lights and a gold star on top (the Ornament material).")]
         public bool christmasTrees = true;
 
@@ -190,8 +197,9 @@ namespace ABA.Circus
             foreach (var l in lampPosts) BuildLampPost(l);
             foreach (var f in fountains) BuildFountain(f);
             foreach (var a in arches) BuildArch(a);
-            foreach (var g in glasshouses) BuildGlasshouse(g);
+            foreach (var h in santaHats) BuildSantaHat(h);
             foreach (var c in conifers) BuildConifer(c);
+            foreach (var c in raisedConifers) BuildConifer(new Vector3(c.x, c.y, c.z), c.w);
             foreach (var g in lightPools)
                 GlowQuad(Part.Glow, new Vector3(g.position.x, floor + .035f, g.position.y), Vector3.up, Vector3.forward, g.radius, g.color);
             BuildSky();
@@ -735,9 +743,9 @@ namespace ABA.Circus
 
         const int ConiferTiers = 5;
 
-        void BuildConifer(Vector3 c)
+        void BuildConifer(Vector3 c, float lift = 0)
         {
-            Vector3 foot = Flat(new Vector2(c.x, c.y), floor - .2f);
+            Vector3 foot = Flat(new Vector2(c.x, c.y), floor - .2f + lift);
             float H = c.z, r = H * .24f;
             Tube(Part.Bark, new[] { foot, foot + Vector3.up * H * .3f }, new[] { H * .03f, H * .025f });
             // Five drooping skirts of branches, each flaring out and down at its hem.
@@ -1057,7 +1065,7 @@ namespace ABA.Circus
             }
         }
 
-        // ------------------------------------------------------------------ lamps, fountains, arches, glasshouse
+        // ------------------------------------------------------------------ lamps, fountains, arches, Santa hat
 
         void BuildLampPost(LampPost l)
         {
@@ -1149,89 +1157,134 @@ namespace ABA.Circus
                 Lathe(Part.Iron, p, new[] { new Vector2(.18f, 0), new Vector2(.18f, .1f), new Vector2(.1f, .2f), new Vector2(.08f, .3f) }, 8);
         }
 
-        void BuildGlasshouse(Glasshouse g)
-        {
-            const int sides = 8;
-            float R = g.radius / Mathf.Cos(Mathf.PI / sides);   // to the corners
-            float doorAngle = Mathf.Atan2(g.door.y, g.door.x);
-            Vector3 c = Flat(g.position, floor);
-            float plinth = .55f, top = plinth + g.wallHeight;
-            Vector3 Corner(int i, float y, float scale = 1)
-            {
-                float a = doorAngle + (i + .5f) / sides * Mathf.PI * 2;
-                return c + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * R * scale + Vector3.up * y;
-            }
-            // Stone plinth.
-            for (int i = 0; i < sides; i++)
-            {
-                Vector3 a = Corner(i, 0, 1.04f), b = Corner(i + 1, 0, 1.04f);
-                Vector3 outward = ((a + b) * .5f - c).normalized;
-                Panel(Part.Stone, a, b, a + Vector3.up * plinth, b + Vector3.up * plinth, outward);
-                Panel(Part.Stone, a + Vector3.up * plinth, b + Vector3.up * plinth, Corner(i, plinth), Corner(i + 1, plinth), Vector3.up);
-            }
-            // Walls: three rows of two panes per side, pink and blue in a checker.
-            const int rows = 3, cols = 2;
-            for (int i = 0; i < sides; i++)
-            {
-                Vector3 outward = ((Corner(i, 0) + Corner(i + 1, 0)) * .5f - c).normalized;
-                for (int r = 0; r < rows; r++)
-                    for (int k = 0; k < cols; k++)
-                    {
-                        float y0 = plinth + g.wallHeight * r / rows, y1 = plinth + g.wallHeight * (r + 1) / rows;
-                        Vector3 a0 = Vector3.Lerp(Corner(i, y0), Corner(i + 1, y0), k / (float)cols), a1 = Vector3.Lerp(Corner(i, y0), Corner(i + 1, y0), (k + 1f) / cols);
-                        Vector3 b0 = Vector3.Lerp(Corner(i, y1), Corner(i + 1, y1), k / (float)cols), b1 = Vector3.Lerp(Corner(i, y1), Corner(i + 1, y1), (k + 1f) / cols);
-                        Panel((i + r + k) % 2 == 0 ? Part.GlassPink : Part.GlassBlue, a0, a1, b0, b1, outward);
-                    }
-                // Mullions.
-                Tube(Part.Iron, new[] { Corner(i, plinth), Corner(i, top) }, new[] { .07f, .07f }, 5);
-                Vector3 m0 = (Corner(i, plinth) + Corner(i + 1, plinth)) * .5f;
-                Tube(Part.Iron, new[] { m0, m0 + Vector3.up * g.wallHeight }, new[] { .04f, .04f }, 4);
-                for (int r = 0; r <= rows; r++)
-                {
-                    float y = plinth + g.wallHeight * r / rows;
-                    Tube(Part.Iron, new[] { Corner(i, y), Corner(i + 1, y) }, new[] { r == rows ? .07f : .04f, r == rows ? .07f : .04f }, 4);
-                }
-            }
-            // A door on the door side: an iron frame and a little canopy.
-            {
-                Vector3 a = Corner(sides - 1, plinth), b = Corner(0, plinth);
-                Vector3 mid = (a + b) * .5f, along = (b - a).normalized, outward = (mid - Flat(g.position, mid.y)).normalized;
-                float hw = Mathf.Min(.75f, Vector3.Distance(a, b) * .3f), dh = g.wallHeight * .72f;
-                Vector3 f = mid + outward * .06f;
-                Tube(Part.Iron, new[] { f - along * hw, f - along * hw + Vector3.up * dh, f + along * hw + Vector3.up * dh, f + along * hw }, Fill(4, .06f), 5);
-                Panel(Part.Iron, f - along * hw * .95f + Vector3.up * .02f, f + along * hw * .95f + Vector3.up * .02f, f - along * hw * .95f + Vector3.up * dh * .97f, f + along * hw * .95f + Vector3.up * dh * .97f, outward);
-                Lathe(Part.Lamp, f + outward * .15f + Vector3.up * (dh + .35f), Sphere(.12f, 0, 6), 8);
-            }
-            // Dome: rings of panes rising to a lantern on top.
-            const int domeRows = 4;
-            for (int r = 0; r < domeRows; r++)
-            {
-                float t0 = r / (float)domeRows * Mathf.PI * .5f, t1 = (r + 1) / (float)domeRows * Mathf.PI * .5f;
-                float y0 = top + Mathf.Sin(t0) * g.domeHeight, y1 = top + Mathf.Sin(t1) * g.domeHeight;
-                float s0 = Mathf.Max(.12f, Mathf.Cos(t0)), s1 = Mathf.Max(.12f, Mathf.Cos(t1));
-                for (int i = 0; i < sides; i++)
-                {
-                    Vector3 a0 = Corner(i, y0, s0), a1 = Corner(i + 1, y0, s0), b0 = Corner(i, y1, s1), b1 = Corner(i + 1, y1, s1);
-                    Vector3 outward = ((a0 + a1 + b0 + b1) * .25f - (c + Vector3.up * top)).normalized;
-                    Panel((i + r) % 2 == 0 ? Part.GlassBlue : Part.GlassPink, a0, a1, b0, b1, outward);
-                    Tube(Part.Iron, new[] { a0, b0 }, new[] { .05f, .04f }, 4);
-                    Tube(Part.Iron, new[] { b0, b1 }, new[] { .035f, .035f }, 4);
-                }
-            }
-            Vector3 crown = c + Vector3.up * (top + g.domeHeight);
-            Lathe(Part.Iron, crown - Vector3.up * .05f, new[] { new Vector2(R * .14f, 0), new Vector2(R * .14f, .25f), new Vector2(.05f, .45f), new Vector2(.04f, 1f), new Vector2(0, 1.2f) }, 8);
-            Lathe(Part.Lamp, crown + Vector3.up * .55f, Sphere(.11f, 0, 6), 8);
-        }
+        static readonly Color HatRed = new Color(.62f, .015f, .03f), HatFur = new Color(.97f, .96f, .95f);
 
-        /// <summary>A flat quad (a0, a1 along the bottom, b0, b1 along the top) facing outward.</summary>
-        void Panel(Part part, Vector3 a0, Vector3 a1, Vector3 b0, Vector3 b1, Vector3 outward)
+        /// <summary>Half the hat body's width (seen from above) at <paramref name="t"/>: 0 at the brim, 1 at the tip.</summary>
+        public static float SantaHatHalfWidth(SantaHat h, float t) => .8f + (h.bodyWidth * .5f - .8f) * Mathf.Pow(1 - Mathf.Clamp01(t), 1.5f);
+
+        /// <summary>The hat body's height at t: rising from the brim's top to its full height just behind it, then sinking to the tip.</summary>
+        static float SantaHatTop(SantaHat h, float t) =>
+            t < .2f ? Mathf.Lerp(h.brimHeight * .9f, h.bodyHeight, Mathf.SmoothStep(0, 1, t / .2f))
+                    : Mathf.Lerp(h.bodyHeight, h.tipHeight, Mathf.SmoothStep(0, 1, (t - .2f) / .8f));
+
+        /// <summary>
+        /// A giant Santa hat lying on the ground, so it reads from overhead: a thick, shaggy white fur
+        /// brim, a soft red velvet body slumped back from it that flops over to one side, and a fur
+        /// pompom at its tip. Built from ornament vertices (matte, with a faint glow so it shows at night;
+        /// the fur has a frosty glitter).
+        /// </summary>
+        void BuildSantaHat(SantaHat h)
         {
-            int s = Vertex(a0, outward, new Vector2(0, 0));
-            Vertex(a1, outward, new Vector2(1, 0));
-            Vertex(b1, outward, new Vector2(1, 1));
-            Vertex(b0, outward, new Vector2(0, 1));
-            Triangle(part, s, s + 1, s + 2, outward);
-            Triangle(part, s, s + 2, s + 3, outward);
+            if (h.brim == null || h.brim.Length < 2 || h.body == null || h.body.Length < 2) return;
+            var fur = new Random(seed + 404);   // its own stream, so the rest of the garden doesn't shift
+            float Shag() => Mathf.Pow((float)fur.NextDouble(), 3);
+            const float bottom = -.4f;   // a little under the lawn, so nothing shows beneath
+
+            // One elliptical ring per point along a centre line; side is horizontal and to the right.
+            void Loft(Vector2[] line, Func<int, float, (float w, float top)> size, int around, bool furry, out int first)
+            {
+                first = vertices.Count;
+                float total = 0;
+                var along = new float[line.Length];
+                for (int i = 1; i < line.Length; i++) along[i] = total += Vector2.Distance(line[i], line[i - 1]);
+                for (int i = 0; i < line.Length; i++)
+                {
+                    Vector2 tangent = (line[Mathf.Min(line.Length - 1, i + 1)] - line[Mathf.Max(0, i - 1)]).normalized;
+                    Vector3 side = new Vector3(tangent.y, 0, -tangent.x);
+                    var (w, top) = size(i, along[i] / total);
+                    w = Mathf.Max(.04f, w);
+                    float v = Mathf.Max(.04f, (top - bottom) * .5f);
+                    Vector3 centre = Flat(line[i], floor + top - v);
+                    for (int j = 0; j <= around; j++)
+                    {
+                        float a = j / (float)around * Mathf.PI * 2, cos = Mathf.Cos(a), sin = Mathf.Sin(a);
+                        Vector3 n = (side * cos / w + Vector3.up * sin / v).normalized;
+                        Vector3 p = centre + side * cos * w + Vector3.up * sin * v;
+                        float scale = Mathf.Min(1, Mathf.Min(w, v));
+                        Color color;
+                        if (furry)
+                        {
+                            // Shaggy: lumps, finer tufts and the odd long spike.
+                            float lump = Noise(p * 1.6f), tuft = Noise(p * 4.4f + Vector3.one * 7);
+                            p += n * ((lump - .5f) * .55f + (tuft - .5f) * .35f + Shag() * .5f) * scale;
+                            color = HatFur * Mathf.Lerp(.62f, 1.02f, n.y * .5f + .5f) * Mathf.Lerp(.82f, 1.03f, tuft);
+                        }
+                        else
+                        {
+                            // Heavy cloth: soft folds running along it and a gentle lumpiness.
+                            float fold = Mathf.Sin(a * 5 + along[i] * .3f);
+                            p += n * (fold * .28f + (Noise(p * .5f) - .5f) * .45f) * scale;
+                            color = HatRed * Mathf.Lerp(.5f, 1.1f, n.y * .5f + .5f) * (1 + fold * .22f);
+                        }
+                        OVertex(p, n, color, furry ? .3f : .22f, furry ? 0 : .06f, furry ? .25f : 0, Vector2.zero);
+                    }
+                }
+                for (int i = 0; i < line.Length - 1; i++)
+                    for (int j = 0; j < around; j++)
+                    {
+                        int a = first + i * (around + 1) + j, b = a + around + 1;
+                        Vector3 outward = normals[a] + normals[a + 1] + normals[b];
+                        Triangle(Part.Ornament, a, b, a + 1, outward);
+                        Triangle(Part.Ornament, a + 1, b, b + 1, outward);
+                    }
+            }
+
+            // The red body. Its open end at the brim is closed with a fan (hidden in the fur anyway).
+            var body = Resample(h.body, false, .3f);
+            const int bodyAround = 36;
+            Loft(body, (i, t) => (SantaHatHalfWidth(h, t), SantaHatTop(h, t)), bodyAround, false, out int bodyStart);
+            {
+                Vector2 back = (body[0] - body[1]).normalized;
+                Vector3 n = new Vector3(back.x, 0, back.y);
+                float top = SantaHatTop(h, 0);
+                int c = OVertex(Flat(body[0], floor + top * .5f), n, HatRed * .6f, .22f, .06f, 0, Vector2.zero);
+                for (int j = 0; j < bodyAround; j++) Triangle(Part.Ornament, c, bodyStart + j, bodyStart + j + 1, n);
+            }
+
+            // The fur brim, rounded off at both ends.
+            var brim = Resample(h.brim, false, .2f);
+            float brimLength = 0;
+            for (int i = 1; i < brim.Length; i++) brimLength += Vector2.Distance(brim[i], brim[i - 1]);
+            float half = h.brimWidth * .5f;
+            Loft(brim, (i, t) =>
+            {
+                float end = Mathf.Min(t, 1 - t) * brimLength, u = Mathf.Clamp01(end / half);
+                float round = Mathf.Sqrt(1 - (1 - u) * (1 - u));
+                float mid = (h.brimHeight + bottom) * .5f;
+                return (half * round, mid + (h.brimHeight - mid) * round);
+            }, 30, true, out _);
+
+            // The pompom, just past the tip.
+            {
+                Vector2 tip = body[^1], dir = (body[^1] - body[^2]).normalized;
+                float r = h.pompomRadius;
+                Vector3 centre = Flat(tip + dir * r * .45f, floor + r * .85f);
+                const int sides = 30, rings = 18;
+                int start = vertices.Count;
+                for (int i = 0; i <= rings; i++)
+                {
+                    float polar = i / (float)rings * Mathf.PI;
+                    for (int j = 0; j <= sides; j++)
+                    {
+                        float a = j / (float)sides * Mathf.PI * 2;
+                        Vector3 d = new Vector3(Mathf.Sin(polar) * Mathf.Cos(a), -Mathf.Cos(polar), Mathf.Sin(polar) * Mathf.Sin(a));
+                        Vector3 p = centre + d * r;
+                        float tuft = Noise(p * 4.4f + Vector3.one * 3);
+                        bool pole = i == 0 || i == rings;
+                        if (!pole) p += d * ((Noise(p * 1.8f) - .5f) * .5f + (tuft - .5f) * .35f + Shag() * .45f);
+                        Color color = HatFur * Mathf.Lerp(.6f, 1.02f, d.y * .5f + .5f) * Mathf.Lerp(.82f, 1.03f, tuft);
+                        OVertex(p, d, color, .3f, 0, .25f, Vector2.zero);
+                    }
+                }
+                for (int i = 0; i < rings; i++)
+                    for (int j = 0; j < sides; j++)
+                    {
+                        int a = start + i * (sides + 1) + j, b = a + sides + 1;
+                        Vector3 outward = vertices[a] + vertices[b + 1] - centre * 2;
+                        Triangle(Part.Ornament, a, b, a + 1, outward);
+                        Triangle(Part.Ornament, a + 1, b, b + 1, outward);
+                    }
+            }
         }
 
         // ------------------------------------------------------------------ glow, stars, moon

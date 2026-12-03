@@ -9,11 +9,11 @@ namespace ABA.Circus
     /// On-screen instructions for the three performers, all the way through the circus course.
     ///
     /// Across the top of the stage view: where the elephant is and what the goal is there. Along
-    /// the bottom: one card per performer. The roles are the same all the way through: P1 steering,
-    /// P2 walking, P3 speed (and the trunk, for the spider webs) (see <see cref="CircusRoles"/>). Each
-    /// card shows the movement that person should make right now, with no subtitle. Legs are always moved with the arms (hands
-    /// up in turn), never by stomping. Leaning is worded for the movement mode chosen in the DigiPhant
-    /// panel (shoulder tilt when seated, leaning when standing).
+    /// the bottom: one card per performer: P1 steering, P2 walking, P3 speed (and the trunk, for the
+    /// spider webs) (see <see cref="CircusRoles"/>). In the tunnels P2 drives forward alone, and P3's
+    /// card becomes "Trunk": walking, steering and trunk. Each card shows the movement that person
+    /// should make right now, with no subtitle: a head tilt to steer, and (with hand-up walking) a
+    /// hand up to walk or go faster.
     ///
     /// A card lights up when the course is waiting on that person: P1 when the wind blows or the
     /// elephant slips on the tightrope or strays off the End of the World's path, P3 when a spider web
@@ -42,6 +42,7 @@ namespace ABA.Circus
         enum Move { Still, LeftHandUp, LeftHandDown, LeanLeft, LeanRight, Sway, Steps, RightHandUpDown, RightHandHighThenDrop, HandsApart }
 
         CircusPath path;
+        CircusRoles roles;
         DigiPhantController controller;
         Tightrope rope;
         GardenReveal reveal;
@@ -76,6 +77,7 @@ namespace ABA.Circus
         void Awake()
         {
             path = GetComponent<CircusPath>();
+            roles = GetComponent<CircusRoles>();
             controller = FindAnyObjectByType<DigiPhantController>();
             rope = GetComponentInChildren<Tightrope>() ? GetComponentInChildren<Tightrope>() : FindAnyObjectByType<Tightrope>();
             reveal = GetComponent<GardenReveal>() ? GetComponent<GardenReveal>() : FindAnyObjectByType<GardenReveal>();
@@ -184,7 +186,7 @@ namespace ABA.Circus
                 case "Pretty tunnel":
                     Say("The pretty tunnel", "Walk toward the white light.",
                         Move.Sway,
-                        Move.LeftHandUp,
+                        TunnelSpeedMove,
                         Move.Steps);
                     return;
 
@@ -211,7 +213,7 @@ namespace ABA.Circus
                     else
                         Say(where, count,
                             Move.Sway,
-                            Move.LeftHandUp,
+                            TunnelSpeedMove,
                             Move.Steps);
                     return;
                 }
@@ -259,15 +261,12 @@ namespace ABA.Circus
             }
         }
 
-        CircusRoles roles;
-        bool HandUpWalking
-        {
-            get
-            {
-                if (!roles) roles = FindAnyObjectByType<CircusRoles>();
-                return roles && roles.handUpWalking;
-            }
-        }
+        // Looked up when needed: both components attach themselves at Play, in no set order.
+        bool HandUpWalking => (roles || (roles = GetComponent<CircusRoles>())) && roles.handUpWalking;
+        bool TrunkCard => (roles || (roles = GetComponent<CircusRoles>())) && roles.WalkerDriving;
+        // In the tunnels P3 only has the trunk (the walker drives forward), so they wait for a web.
+        Move TunnelSpeedMove => TrunkCard ? Move.Still : Move.LeftHandUp;
+        string RoleTitle(int i) => i == Speed && TrunkCard ? "Trunk" : Roles[i];
 
         string Name(int i) => i < names.Length && !string.IsNullOrEmpty(names[i]) ? names[i] : "P" + (i + 1);
 
@@ -416,7 +415,7 @@ namespace ABA.Circus
                 if (urgent[i]) SpookyGui.Border(card, new Color(role.r, role.g, role.b, .45f + .55f * pulse), unit * .3f, radius);
                 SpookyGui.Cobweb(new Vector2(card.xMax - unit * .2f, card.y + unit * .2f), -1, 1, unit * 4.5f, unit * .09f, 1);
 
-                Label(new Rect(card.x, card.y - labelH, card.width, labelH), unit, Name(i), Roles[i], role);
+                Label(new Rect(card.x, card.y - labelH, card.width, labelH), unit, Name(i), RoleTitle(i), role);
 
                 var figureBox = new Rect(card.x + figureX, card.y + (card.height - figure) * .5f, figure, figure);
                 DrawFigure(figureBox, move[i], role, Seated, t);
