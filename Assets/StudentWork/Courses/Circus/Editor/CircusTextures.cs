@@ -41,6 +41,43 @@ namespace ABA.Circus.EditorTools
             return Color.Lerp(c, c * .7f, trodden * .5f);
         });
 
+        public static Texture2D RingFloor() => Make("RingFloor", 512, 512, false, (u, v) =>
+        {
+            float x = (u - .5f) * 2, y = (v - .5f) * 2;
+            float radius = Mathf.Sqrt(x * x + y * y);
+            float angle = Mathf.Atan2(y, x);
+            float turn = angle / (Mathf.PI * 2);
+            turn -= Mathf.Floor(turn);
+            int sector = Mathf.FloorToInt(turn * 16);
+            float sectorPosition = turn * 16 - sector;
+            float starEdge = .61f + .13f * Mathf.Cos(angle * 16);
+
+            Color teal = new Color(.035f, .27f, .24f);
+            Color mint = new Color(.12f, .43f, .35f);
+            Color ochre = new Color(.76f, .43f, .16f);
+            Color cream = new Color(.94f, .76f, .48f);
+            Color red = new Color(.43f, .055f, .06f);
+            Color gold = new Color(.95f, .62f, .2f);
+
+            Color c = sector % 2 == 0 ? teal : ochre;
+            if (radius < starEdge) c = sector % 2 == 0 ? mint : cream;
+            else c = sector % 2 == 0 ? red : ochre;
+            if (radius < .22f) c = sector % 2 == 0 ? cream : red;
+
+            float radialLine = 1 - Smooth(.012f, .028f, Mathf.Min(sectorPosition, 1 - sectorPosition));
+            c = Color.Lerp(c, gold, radialLine * .72f);
+            float bands = Mathf.Max(
+                1 - Smooth(.008f, .018f, Mathf.Abs(radius - .22f)),
+                1 - Smooth(.008f, .018f, Mathf.Abs(radius - .26f)),
+                1 - Smooth(.008f, .018f, Mathf.Abs(radius - .76f)),
+                1 - Smooth(.008f, .018f, Mathf.Abs(radius - .8f)),
+                1 - Smooth(.008f, .018f, Mathf.Abs(radius - .96f)));
+            c = Color.Lerp(c, gold, bands);
+
+            float grain = .97f + .03f * Hash(Mathf.Floor(u * 512), Mathf.Floor(v * 512));
+            return c * grain;
+        });
+
         public static Texture2D Planks() => Make("CircusPlanks", 512, 512, true, (u, v) =>
         {
             const int count = 6;

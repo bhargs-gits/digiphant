@@ -121,6 +121,7 @@ namespace ABA.Circus.EditorTools
             BuildTent(c, ring, m);
             BuildPlatforms(c, floor, ring, m);
             BuildRing(c, ring, m);
+            BuildCannons(c, floor, ring, travel, height, m);
             BuildRigging(c, floor, ring, m);
             BuildBackdrop(c, floor, ring, m);
             var tightrope = BuildTightrope(c, travel, locomotion, floor, m);
@@ -225,7 +226,7 @@ namespace ABA.Circus.EditorTools
                 camera.nearClipPlane = .05f;
                 camera.farClipPlane = 300;
                 camera.clearFlags = CameraClearFlags.SolidColor;
-                camera.backgroundColor = new Color(.02f, .015f, .02f);
+                camera.backgroundColor = new Color(.025f, .01f, .008f);
                 director.Snap();
                 EditorUtility.SetDirty(camera);
             }
@@ -238,12 +239,12 @@ namespace ABA.Circus.EditorTools
                 }
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(.17f, .12f, .16f);
-            RenderSettings.ambientEquatorColor = new Color(.12f, .08f, .09f);
-            RenderSettings.ambientGroundColor = new Color(.05f, .035f, .035f);
+            RenderSettings.ambientSkyColor = new Color(.2f, .1f, .065f);
+            RenderSettings.ambientEquatorColor = new Color(.14f, .07f, .045f);
+            RenderSettings.ambientGroundColor = new Color(.06f, .03f, .02f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(.05f, .03f, .04f);
+            RenderSettings.fogColor = new Color(.045f, .018f, .012f);
             RenderSettings.fogStartDistance = 45;
             RenderSettings.fogEndDistance = 140;
             RenderSettings.skybox = null;
@@ -257,7 +258,7 @@ namespace ABA.Circus.EditorTools
             {
                 fog = RenderSettings.fogColor, fogStart = RenderSettings.fogStartDistance, fogEnd = RenderSettings.fogEndDistance,
                 ambientSky = RenderSettings.ambientSkyColor, ambientEquator = RenderSettings.ambientEquatorColor,
-                ambientGround = RenderSettings.ambientGroundColor, background = new Color(.02f, .015f, .02f),
+                ambientGround = RenderSettings.ambientGroundColor, background = new Color(.025f, .01f, .008f),
             };
             atmosphere.zones = new[]
             {
@@ -455,6 +456,127 @@ namespace ABA.Circus.EditorTools
             }
             Prop("Ball", PrimitiveType.Sphere, course, new Vector3(-1.5f, ring + 1.2f, z + 1.5f), Vector3.one * 2.4f, m.blueBall);
             Prop("Pedestal", PrimitiveType.Cylinder, course, new Vector3(4.2f, ring + .6f, z - 5.5f), new Vector3(1.6f, .6f, 1.6f), m.drum);
+
+            BuildRingOrnaments(course, ring, m);
+        }
+
+        static void BuildRingOrnaments(Transform course, float ring, Materials m)
+        {
+            float z = (RopeStart + RopeEnd) * .5f;
+            for (int ornament = 0; ornament < 16; ornament++)
+            {
+                float angle = ornament * Mathf.PI * 2 / 16;
+                Vector3 radial = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+                Vector3 position = new Vector3(0, ring + .78f, z) + radial * 9.25f;
+                Prop("Ring Gold Rosette", PrimitiveType.Cylinder, course, position,
+                    new Vector3(.38f, .045f, .38f), m.gold);
+                Prop("Ring Jewel", PrimitiveType.Sphere, course, position + Vector3.up * .1f,
+                    Vector3.one * .16f, ornament % 2 == 0 ? m.redPaint : m.blueBall);
+            }
+        }
+
+        static void BuildCannons(Transform course, float floor, float ring, Transform travel, float elephantHeight, Materials m)
+        {
+            const int rows = 3;
+            var pivots = new Transform[rows * 2];
+            var muzzles = new Transform[pivots.Length];
+            var salutes = new GameObject("Side Salutes");
+            salutes.transform.SetParent(course, false);
+
+            for (int row = 0; row < rows; row++)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var carriage = new GameObject(side < 0 ? "Left Salute Cannon" : "Right Salute Cannon").transform;
+                    carriage.SetParent(salutes.transform, false);
+                    float platformY = floor - 2.8f;
+                    carriage.localPosition = new Vector3(side * 8.2f, platformY, 12f + row * 12f);
+                    carriage.localRotation = Quaternion.Euler(0, -side * 60f, 0);
+
+                    Prop("Red Velvet Podium", PrimitiveType.Cylinder, carriage,
+                        new Vector3(0, -.6f, 0), new Vector3(3.1f, .55f, 3.1f), m.drum);
+                    Prop("Brass Podium Trim", PrimitiveType.Cylinder, carriage,
+                        new Vector3(0, -.085f, 0), new Vector3(3.22f, .08f, 3.22f), m.gold);
+                    float legLength = platformY - ring - 1f;
+                    Strut(carriage, Vector3.down, Vector3.down * (legLength + 1f), .48f, m.oldWood);
+                    for (int brace = -1; brace <= 1; brace += 2)
+                    {
+                        Strut(carriage, new Vector3(brace * 1.28f, -.95f, 0),
+                            new Vector3(brace * .16f, -4.5f, 0), .18f, m.oldWood);
+                        Strut(carriage, new Vector3(0, -.95f, brace * 1.28f),
+                            new Vector3(0, -4.5f, brace * .16f), .18f, m.oldWood);
+                    }
+
+                    Prop("Carriage", PrimitiveType.Cube, carriage, new Vector3(0, .45f, 0),
+                        new Vector3(1.1f, .45f, 1.55f), m.oldWood);
+                    for (int wheelSide = -1; wheelSide <= 1; wheelSide += 2)
+                    {
+                        var wheel = new GameObject("Spoked Wheel").transform;
+                        wheel.SetParent(carriage, false);
+                        wheel.localPosition = new Vector3(wheelSide * .67f, .49f, -.24f);
+                        wheel.localRotation = Quaternion.Euler(0, 0, 90);
+                        Prop("Wheel Rim", PrimitiveType.Cylinder, wheel, Vector3.zero,
+                            new Vector3(.98f, .095f, .98f), m.redPaint);
+                        Prop("Wheel Inset", PrimitiveType.Cylinder, wheel, new Vector3(0, -wheelSide * .1f, 0),
+                            new Vector3(.81f, .012f, .81f), m.iron);
+                        for (int spoke = 0; spoke < 6; spoke++)
+                        {
+                            float angle = spoke * Mathf.PI / 3f;
+                            Vector3 edge = new Vector3(Mathf.Sin(angle) * .43f, -wheelSide * .119f, Mathf.Cos(angle) * .43f);
+                            Strut(wheel, new Vector3(0, edge.y, 0), edge, .075f, m.redPaint);
+                        }
+                        Prop("Wheel Hub", PrimitiveType.Sphere, wheel, new Vector3(0, -wheelSide * .15f, 0),
+                            Vector3.one * .23f, m.gold);
+                    }
+
+                    var pivot = new GameObject("Elevating Barrel").transform;
+                    pivot.SetParent(carriage, false);
+                    pivot.localPosition = new Vector3(0, .88f, -.16f);
+                    pivot.localRotation = Quaternion.Euler(-34, 0, 0);
+                    Prop("Rounded Breech", PrimitiveType.Sphere, pivot, Vector3.zero,
+                        new Vector3(.65f, .65f, .72f), m.redPaint);
+                    Prop("Barrel", PrimitiveType.Cylinder, pivot, new Vector3(0, 0, .82f),
+                        new Vector3(.59f, 1f, .59f), m.redPaint, new Vector3(90, 0, 0));
+                    foreach (float band in new[] { .32f, 1.32f })
+                        Prop("Brass Barrel Band", PrimitiveType.Cylinder, pivot, new Vector3(0, 0, band),
+                            new Vector3(.65f, .06f, .65f), m.gold, new Vector3(90, 0, 0));
+                    Prop("Flared Brass Muzzle", PrimitiveType.Cylinder, pivot, new Vector3(0, 0, 1.76f),
+                        new Vector3(.89f, .12f, .89f), m.gold, new Vector3(90, 0, 0));
+                    Prop("Dark Muzzle Opening", PrimitiveType.Cylinder, pivot, new Vector3(0, 0, 1.88f),
+                        new Vector3(.67f, .009f, .67f), m.iron, new Vector3(90, 0, 0));
+
+                    var muzzle = new GameObject("Muzzle").transform;
+                    muzzle.SetParent(pivot, false);
+                    muzzle.localPosition = new Vector3(0, 0, 1.94f);
+                    int index = row * 2 + (side + 1) / 2;
+                    pivots[index] = pivot;
+                    muzzles[index] = muzzle;
+                }
+            }
+
+            var paper = new GameObject("Salute Confetti");
+            paper.transform.SetParent(salutes.transform, false);
+            var confetti = paper.AddComponent<ParticleSystem>();
+            var main = confetti.main;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.gravityModifier = CircusCannonBarrage.GravityScale;
+            main.maxParticles = 160;
+            var emission = confetti.emission;
+            emission.enabled = false;
+            var shape = confetti.shape;
+            shape.enabled = false;
+            var renderer = paper.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = m.confetti;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+
+            var barrage = salutes.AddComponent<CircusCannonBarrage>();
+            barrage.target = travel;
+            barrage.aimPivots = pivots;
+            barrage.muzzles = muzzles;
+            barrage.confetti = confetti;
+            barrage.targetHeight = elephantHeight * .7f;
         }
 
         static void BuildRigging(Transform course, float floor, float ring, Materials m)
@@ -482,6 +604,98 @@ namespace ABA.Circus.EditorTools
                 Strut(course, new Vector3(p.x - 1.2f, barY, p.z), new Vector3(p.x - 1.2f, top, p.z), .04f, m.rope);
                 Strut(course, new Vector3(p.x + 1.2f, barY, p.z), new Vector3(p.x + 1.2f, top, p.z), .04f, m.rope);
                 Strut(course, new Vector3(p.x - 1.3f, barY, p.z), new Vector3(p.x + 1.3f, barY, p.z), .09f, m.gold);
+            }
+
+            BuildPennants(course, floor, m);
+            BuildAisleLights(course, floor, m);
+        }
+
+        static void BuildPennants(Transform course, float floor, Materials m)
+        {
+            const int rows = 3, flagsPerRow = 20, stringSegments = 16;
+            Material[] materials = { m.redPaint, m.gold, m.ringTeal };
+            var bunting = new GameObject("Overhead Pennants");
+            bunting.transform.SetParent(course, false);
+            var vertices = new List<Vector3>(rows * flagsPerRow * 6);
+            var submeshes = new List<int>[materials.Length];
+            for (int i = 0; i < submeshes.Length; i++) submeshes[i] = new List<int>();
+
+            void AddFlag(Vector3 left, Vector3 right, Vector3 tip, int materialIndex)
+            {
+                var triangles = submeshes[materialIndex];
+                int front = vertices.Count;
+                vertices.Add(left);
+                vertices.Add(right);
+                vertices.Add(tip);
+                triangles.Add(front);
+                triangles.Add(front + 1);
+                triangles.Add(front + 2);
+
+                int back = vertices.Count;
+                vertices.Add(left);
+                vertices.Add(right);
+                vertices.Add(tip);
+                triangles.Add(back + 2);
+                triangles.Add(back + 1);
+                triangles.Add(back);
+            }
+
+            for (int row = 0; row < rows; row++)
+            {
+                float z = 9 + row * 14;
+                Vector3 LinePoint(float t) => new Vector3(-16 + 32 * t,
+                    floor + 8.7f - Mathf.Sin(t * Mathf.PI) * 1.7f, z);
+
+                for (int segment = 0; segment < stringSegments; segment++)
+                    Strut(bunting.transform, LinePoint(segment / (float)stringSegments),
+                        LinePoint((segment + 1f) / stringSegments), .035f, m.rope);
+
+                for (int flag = 0; flag < flagsPerRow; flag++)
+                {
+                    float start = (flag + .12f) / flagsPerRow;
+                    float end = (flag + .88f) / flagsPerRow;
+                    Vector3 left = LinePoint(start), right = LinePoint(end);
+                    Vector3 tip = LinePoint((start + end) * .5f) + Vector3.down * 1.05f;
+                    AddFlag(left, right, tip, (flag + row) % materials.Length);
+                }
+            }
+
+            var mesh = new Mesh { name = "Big Top Pennants", indexFormat = IndexFormat.UInt32 };
+            mesh.SetVertices(vertices);
+            mesh.subMeshCount = submeshes.Length;
+            for (int i = 0; i < submeshes.Length; i++) mesh.SetTriangles(submeshes[i], i);
+            mesh.RecalculateNormals();
+
+            bunting.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = bunting.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = materials;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        static void BuildAisleLights(Transform course, float floor, Materials m)
+        {
+            var lights = new GameObject("Amber Aisle Garlands").transform;
+            lights.SetParent(course, false);
+            foreach (int side in new[] { -1, 1 })
+            {
+                for (int swag = 0; swag < 5; swag++)
+                {
+                    Vector3 CablePoint(float t) => new Vector3(side * 12.4f,
+                        floor + 5.4f - Mathf.Sin(t * Mathf.PI) * 1.15f, 2f + 10f * (swag + t));
+                    const int segments = 8;
+                    Vector3 previous = CablePoint(0);
+                    for (int segment = 1; segment <= segments; segment++)
+                    {
+                        Vector3 next = CablePoint(segment / (float)segments);
+                        Strut(lights, previous, next, .038f, m.rope);
+                        Vector3 socket = (previous + next) * .5f;
+                        Prop("Brass Socket", PrimitiveType.Cylinder, lights, socket + Vector3.down * .05f,
+                            new Vector3(.17f, .075f, .17f), m.gold);
+                        Prop("Amber Bulb", PrimitiveType.Sphere, lights, socket + Vector3.down * .22f,
+                            new Vector3(.22f, .3f, .22f), m.bulb);
+                        previous = next;
+                    }
+                }
             }
         }
 
@@ -981,17 +1195,20 @@ namespace ABA.Circus.EditorTools
             SpotLight("Start Platform Spot", course, new Vector3(0, floor + 14, -1), new Vector3(0, floor, -.5f), new Color(1f, .8f, .6f), 170, 26, 75, false);
             SpotLight("Far Platform Spot", course, new Vector3(0, floor + 16, 52), new Vector3(0, floor, 53), new Color(.78f, .78f, 1f), 230, 28, 80, false);
             SpotLight("Ring Spot", course, new Vector3(0, floor + 20, (RopeStart + RopeEnd) * .5f), new Vector3(0, ring, (RopeStart + RopeEnd) * .5f),
-                new Color(1f, .7f, .42f), 1500, 45, 34, true);
+                new Color(1f, .72f, .42f), 1800, 45, 38, true);
 
             foreach (int side in new[] { -1, 1 })
             {
-                PointLight("Stands Fill", course, new Vector3(side * 16, ring + 9, 4), new Color(.48f, .38f, .9f), 90, 30);
-                PointLight("Stands Fill", course, new Vector3(side * 16, ring + 9, 46), new Color(.48f, .38f, .9f), 90, 30);
+                PointLight("Stands Fill", course, new Vector3(side * 16, ring + 9, 4), new Color(1f, .34f, .16f), 100, 30);
+                PointLight("Stands Fill", course, new Vector3(side * 16, ring + 9, 46), new Color(1f, .34f, .16f), 100, 30);
                 PointLight("Bulb Glow", course, new Vector3(side * 20, ring + 23, 12), new Color(1f, .72f, .4f), 70, 24);
                 PointLight("Bulb Glow", course, new Vector3(side * 20, ring + 23, 40), new Color(1f, .72f, .4f), 70, 24);
                 // Footlights washing the backdrop.
                 PointLight("Backdrop Footlight", course, new Vector3(side * 13, floor + 1.5f, BackdropFront - 3), new Color(1f, .62f, .4f), 45, 14);
             }
+
+            PointLight("Ring Teal Fill", course, new Vector3(-8, ring + 5, (RopeStart + RopeEnd) * .5f), new Color(.18f, .62f, .5f), 125, 22);
+            PointLight("Ring Teal Fill", course, new Vector3(8, ring + 5, (RopeStart + RopeEnd) * .5f), new Color(.18f, .62f, .5f), 125, 22);
 
             if (camera)
             {
@@ -1080,6 +1297,7 @@ namespace ABA.Circus.EditorTools
         class Materials
         {
             public readonly Material canvas, stands, sawdust, curb, ringFloor, bulb, planks, gold, iron, redPaint, rope, streamer, streak, drum, blueBall;
+            public readonly Material confetti, ringTeal;
             public readonly Material velvet, pinkGlow, oldWood, rag, root, web, bottle, felt, nastyFelt, placeholderGreen;
             public readonly Material sketchFill, sketchInk, sketchMarks, sketchShadow, paperGround, paperWall;
 
@@ -1092,8 +1310,12 @@ namespace ABA.Circus.EditorTools
                 stands = Lit("Circus_Stands", new Color(.7f, .62f, .6f), plankArt, 1, .12f);
                 var sawdustArt = CircusTextures.Sawdust();
                 sawdust = Lit("Circus_Sawdust", Color.white, sawdustArt, 1, .02f);
-                ringFloor = Lit("Circus_RingFloor", new Color(1.15f, 1.05f, .9f), sawdustArt, 1, .02f);
+                ringFloor = Lit("Circus_RingFloor", Color.white, CircusTextures.RingFloor(), 1, .22f, .08f);
                 curb = Lit("Circus_RingCurb", Color.white, CircusTextures.RingCurb(), 1, .3f);
+                ringTeal = Lit("Circus_RingTeal", new Color(.07f, .38f, .31f), null, 1, .22f);
+                confetti = Asset("Circus_Confetti");
+                confetti.shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                EditorUtility.SetDirty(confetti);
                 bulb = Emissive("Circus_Bulb", new Color(1f, .78f, .45f), 3.2f);
                 planks = Lit("Circus_Planks", Color.white, plankArt, 1, .15f);
                 gold = Lit("Circus_Gold", new Color(.86f, .62f, .26f), null, 1, .55f, .7f);

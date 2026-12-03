@@ -39,6 +39,9 @@ namespace DigiPhant
         [Tooltip("How much of this gesture is added over locomotion animation. Zero lets the animation own this joint.")]
         [Range(0, 1)] public float locomotionWeight = 1;
         [NonSerialized] public float current;
+#if UNITY_EDITOR
+        internal float[] keyboardJointAngles;
+#endif
     }
 
     public class DigiPhantController : MonoBehaviour
@@ -311,9 +314,17 @@ namespace DigiPhant
                 target = Mathf.Clamp(target * c.sensitivity, -1, 1);
                 c.current = c.smoothing <= 0 ? target : Mathf.Lerp(c.current, target, 1 - Mathf.Exp(-c.smoothing * dt));
                 if (c.bones == null || c.localAxis.sqrMagnitude < .0001f) continue;
-                foreach (var bone in c.bones)
+                for (int joint = 0; joint < c.bones.Length; joint++)
+                {
+                    var bone = c.bones[joint];
+                    float degrees = c.degrees;
+#if UNITY_EDITOR
+                    if (c.keyboardJointAngles != null && joint < c.keyboardJointAngles.Length && inputMode == InputMode.TestSliders)
+                        degrees = c.keyboardJointAngles[joint];
+#endif
                     if (bone != null && rest.ContainsKey(bone))
-                        bone.localRotation *= Quaternion.AngleAxis(c.current * c.degrees * (animated ? c.locomotionWeight : 1), c.localAxis.normalized);
+                        bone.localRotation *= Quaternion.AngleAxis(c.current * degrees * (animated ? c.locomotionWeight : 1), c.localAxis.normalized);
+                }
             }
         }
         void LateUpdate()

@@ -206,14 +206,14 @@ namespace ABA.Circus
             const int segments = 72;
             Vector3 centre = new Vector3(0, 0, ringZ);
             float rIn = ringRadius, rOut = ringRadius + curbWidth;
-            int hub = Add(centre + Vector3.up * .02f, new Vector2(.5f, .5f) * ringRadius / 3);
+            int hub = Add(centre + Vector3.up * .02f, new Vector2(.5f, .5f));
             for (int i = 0; i < segments; i++)
             {
                 float a0 = Mathf.PI * 2 * i / segments, a1 = Mathf.PI * 2 * (i + 1) / segments;
                 Vector3 d0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)), d1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1));
                 // Ring floor (a fan).
-                int f = Add(centre + d0 * rIn + Vector3.up * .02f, new Vector2(d0.x, d0.z) * ringRadius / 3);
-                Add(centre + d1 * rIn + Vector3.up * .02f, new Vector2(d1.x, d1.z) * ringRadius / 3);
+                int f = Add(centre + d0 * rIn + Vector3.up * .02f, RingUv(d0));
+                Add(centre + d1 * rIn + Vector3.up * .02f, RingUv(d1));
                 Tri(triangles[4], hub, f, f + 1, Vector3.up);
                 // Curb: inner face, top, outer face. U runs around the ring for painted blocks.
                 float u0 = (float)i / segments * 24, u1 = (float)(i + 1) / segments * 24;
@@ -234,6 +234,8 @@ namespace ABA.Circus
                 Quad(triangles[3], o, o + 1, o + 2, o + 3, d0);
             }
         }
+
+        static Vector2 RingUv(Vector3 direction) => new Vector2(.5f + direction.x * .5f, .5f + direction.z * .5f);
 
         void BuildBulbs()
         {

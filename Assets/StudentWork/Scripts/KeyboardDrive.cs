@@ -22,12 +22,10 @@ namespace ABA
         DigiPhantController controller;
         BoneControl trunkControl;
         bool driving;
-        Vector3 restTrunkAxis;
-        float restTrunkDegrees;
-        float returnTrunkSweepAt;
-        float restoreTrunkSweepAt;
-        bool trunkSweepReturning;
-        bool trunkSweepRestoring;
+        // Trunk1 through Trunk7. Lift the base and open the curled tip so it points up.
+        static readonly float[] TrunkLiftAngles = { -88f, -9f, -19f, -10f, -9f, -42f, -70f };
+        float lowerTrunkAt;
+        bool trunkLifting;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Attach()
@@ -54,8 +52,6 @@ namespace ABA
                     if (control != null && control.label == "Trunk curl")
                     {
                         trunkControl = control;
-                        restTrunkAxis = control.localAxis;
-                        restTrunkDegrees = control.degrees;
                         break;
                     }
             Debug.Log("Keyboard drive (temporary): W/S forward/back, A/D turn, Shift run, Space raises the trunk, R returns to start.");
@@ -71,21 +67,17 @@ namespace ABA
             float turn = (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1 : 0)
                        - (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1 : 0);
 
-            if (trunkSweepReturning && Time.time >= returnTrunkSweepAt)
+            if (trunkControl?.keyboardJointAngles != null)
             {
-                if (trunkControl != null) trunkControl.testValue = 0;
-                trunkSweepReturning = false;
-                trunkSweepRestoring = true;
-                restoreTrunkSweepAt = Time.time + .65f;
-            }
-            if (trunkSweepRestoring && Time.time >= restoreTrunkSweepAt)
-            {
-                if (trunkControl != null)
+                if (controller.inputMode != InputMode.TestSliders)
+                    ClearTrunkLift();
+                else if (trunkLifting && Time.time >= lowerTrunkAt)
                 {
-                    trunkControl.localAxis = restTrunkAxis;
-                    trunkControl.degrees = restTrunkDegrees;
+                    trunkControl.testValue = 0;
+                    trunkLifting = false;
                 }
-                trunkSweepRestoring = false;
+                else if (!trunkLifting && Mathf.Abs(trunkControl.current) < .015f)
+                    ClearTrunkLift();
             }
 
             if (forward != 0 || turn != 0)
@@ -112,16 +104,24 @@ namespace ABA
                 if (controller.inputMode != InputMode.TestSliders)
                     controller.inputMode = InputMode.TestSliders;
                 locomotion.enableLocomotion = true;
-                trunkControl.localAxis = restTrunkAxis;
-                trunkControl.degrees = -Mathf.Max(restTrunkDegrees * 2f, 24f);
+                trunkControl.keyboardJointAngles = TrunkLiftAngles;
                 trunkControl.testValue = 1f;
-                returnTrunkSweepAt = Time.time + .75f;
-                trunkSweepRestoring = false;
-                trunkSweepReturning = true;
+                lowerTrunkAt = Time.time + .65f;
+                trunkLifting = true;
             }
 
             if (keyboard.rKey.wasPressedThisFrame) locomotion.ResetPosition();
         }
+
+        void ClearTrunkLift()
+        {
+            if (trunkControl?.keyboardJointAngles == null) return;
+            trunkControl.keyboardJointAngles = null;
+            trunkControl.testValue = 0;
+            trunkLifting = false;
+        }
+
+        void OnDisable() => ClearTrunkLift();
     }
 }
 #endif
