@@ -23,6 +23,10 @@ namespace ABA.Circus
         [Min(.1f)] public float chaseTurn = 2.5f;
 
         float chaseHeading;
+        CircusPath.Region routeRegion;
+        float routeProgress;
+        float routeDirection;
+        bool hasRouteDirection;
         bool hasHeading, hasPose;
         // Kept here rather than read back from the camera, because TightropeCamera tilts the
         // camera after this runs and the tilt must not feed back into the smoothing.
@@ -67,13 +71,23 @@ namespace ABA.Circus
                 case CircusPath.CameraMode.Route:
                 {
                     path.Project(r, p, out float s, out float d, out Vector2 tangent);
-                    // Follow the route in whichever direction the elephant is walking.
-                    float sign = Mathf.Abs(Mathf.DeltaAngle(yaw, CircusPath.Heading(tangent))) > 90 ? -1 : 1;
-                    path.Sample(r, s - sign * r.cameraBack, out Vector2 behind, out Vector2 tb);
-                    path.Sample(r, s + sign * r.lookAhead, out Vector2 ahead, out Vector2 ta);
+                    if (routeRegion != r || !hasRouteDirection || snap)
+                    {
+                        routeRegion = r;
+                        routeProgress = s;
+                        routeDirection = Mathf.Abs(Mathf.DeltaAngle(yaw, CircusPath.Heading(tangent))) > 90 ? -1 : 1;
+                        hasRouteDirection = true;
+                    }
+                    else if (Mathf.Abs(s - routeProgress) > .05f)
+                    {
+                        routeDirection = Mathf.Sign(s - routeProgress);
+                        routeProgress = s;
+                    }
+                    path.Sample(r, s - routeDirection * r.cameraBack, out Vector2 behind, out Vector2 tb);
+                    path.Sample(r, s + routeDirection * r.lookAhead, out Vector2 ahead, out Vector2 ta);
                     cam = behind + CircusPath.Right(tb) * d * r.sideFollow;
                     look = ahead + CircusPath.Right(ta) * d * .5f;
-                    chaseHeading = CircusPath.Heading(tangent * sign);
+                    chaseHeading = CircusPath.Heading(tangent * routeDirection);
                     break;
                 }
                 default:

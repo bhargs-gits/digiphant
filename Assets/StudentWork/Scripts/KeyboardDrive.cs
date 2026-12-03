@@ -10,6 +10,7 @@ namespace ABA
     ///   W / Up arrow     forward (hold Shift to run)
     ///   S / Down arrow   backward
     ///   A, D / arrows    turn left / right
+    ///   Space            raise the trunk high, then return it
     ///   R                return to the starting position
     /// It attaches itself to the DigiPhant Controls object when Play starts, in any scene, and
     /// feeds the Test sliders. Pressing a key switches the input to Test sliders; switch back to
@@ -19,7 +20,14 @@ namespace ABA
     {
         DigiPhantLocomotion locomotion;
         DigiPhantController controller;
+        BoneControl trunkControl;
         bool driving;
+        Vector3 restTrunkAxis;
+        float restTrunkDegrees;
+        float returnTrunkSweepAt;
+        float restoreTrunkSweepAt;
+        bool trunkSweepReturning;
+        bool trunkSweepRestoring;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Attach()
@@ -41,7 +49,16 @@ namespace ABA
         {
             locomotion = GetComponent<DigiPhantLocomotion>();
             controller = GetComponent<DigiPhantController>();
-            Debug.Log("Keyboard drive (temporary): W/S forward/back, A/D turn, Shift run, R return to start.");
+            if (controller.controls != null)
+                foreach (var control in controller.controls)
+                    if (control != null && control.label == "Trunk curl")
+                    {
+                        trunkControl = control;
+                        restTrunkAxis = control.localAxis;
+                        restTrunkDegrees = control.degrees;
+                        break;
+                    }
+            Debug.Log("Keyboard drive (temporary): W/S forward/back, A/D turn, Shift run, Space raises the trunk, R returns to start.");
         }
 
         void Update()
@@ -53,6 +70,23 @@ namespace ABA
                           - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1 : 0);
             float turn = (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1 : 0)
                        - (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1 : 0);
+
+            if (trunkSweepReturning && Time.time >= returnTrunkSweepAt)
+            {
+                if (trunkControl != null) trunkControl.testValue = 0;
+                trunkSweepReturning = false;
+                trunkSweepRestoring = true;
+                restoreTrunkSweepAt = Time.time + .65f;
+            }
+            if (trunkSweepRestoring && Time.time >= restoreTrunkSweepAt)
+            {
+                if (trunkControl != null)
+                {
+                    trunkControl.localAxis = restTrunkAxis;
+                    trunkControl.degrees = restTrunkDegrees;
+                }
+                trunkSweepRestoring = false;
+            }
 
             if (forward != 0 || turn != 0)
             {
@@ -71,6 +105,19 @@ namespace ABA
             {
                 locomotion.testForward = locomotion.testSteering = 0;
                 driving = false;
+            }
+
+            if (keyboard.spaceKey.wasPressedThisFrame && trunkControl != null)
+            {
+                if (controller.inputMode != InputMode.TestSliders)
+                    controller.inputMode = InputMode.TestSliders;
+                locomotion.enableLocomotion = true;
+                trunkControl.localAxis = restTrunkAxis;
+                trunkControl.degrees = -Mathf.Max(restTrunkDegrees * 2f, 24f);
+                trunkControl.testValue = 1f;
+                returnTrunkSweepAt = Time.time + .75f;
+                trunkSweepRestoring = false;
+                trunkSweepReturning = true;
             }
 
             if (keyboard.rKey.wasPressedThisFrame) locomotion.ResetPosition();
