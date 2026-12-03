@@ -177,7 +177,9 @@ namespace ABA.Circus.EditorTools
             float half = Mathf.Max(width, length) * .5f, margin = .3f;
             float ropeHalf = tightrope.fallDistance + .6f;
             float tunnelHalf = Mathf.Max(.8f, prettyTunnel.FloorHalfWidth - prettyTunnel.MaxLipCurl * .25f - width * .5f - .25f);
-            float doorHalf = Mathf.Max(.2f, doorWidth * .5f - width * .5f - .15f);
+            // Generous on purpose: the user kept snagging on the doorways and tunnel sides, and asked for it to
+            // be easy to walk through even if the elephant brushes a little into the frame or the felt.
+            float doorHalf = Mathf.Max(.6f, doorWidth * .5f - width * .5f + .55f);
             float ropeCamHeight = floor + height * 1.35f, ropeCamBack = length * .5f + 8;
             float tunnelCamHeight = floor + Mathf.Min(height * 1.05f, doorHeight - 1f);
 
@@ -213,9 +215,9 @@ namespace ABA.Circus.EditorTools
                 Rope("Far platform", FarHalfWidth - half - margin, RopeEnd + 1, BackdropFront - half - margin, 180, .4f),
                 // Tunnels before the open areas: just outside a doorway, the tunnel's camera carries the
                 // elephant out before the open-area camera takes over.
-                Tube("Pretty tunnel", pretty, Mathf.Min(1.6f, tunnelHalf)),
-                Tube("Nasty tunnel", nasty, Mathf.Min(1.3f, tunnelHalf - .4f)),
-                Tube("Nasty connector", connector, Mathf.Min(1.3f, tunnelHalf - .4f)),
+                Tube("Pretty tunnel", pretty, tunnelHalf + .55f),
+                Tube("Nasty tunnel", nasty, tunnelHalf + .25f),
+                Tube("Nasty connector", connector, tunnelHalf + .25f),
                 Open("End of the World", WorldWestX, -AreaInnerX, AreaEdgeZ, WorldNorthZ),
                 Open("Garden", AreaInnerX, GardenEastX, AreaEdgeZ, GardenNorthZ),
             };
@@ -228,8 +230,8 @@ namespace ABA.Circus.EditorTools
             {
                 Vector2 a = route.points[0], a2 = route.points[1], b = route.points[^1], b2 = route.points[^2];
                 Vector2 ta = (a2 - a).normalized, tb = (b - b2).normalized;
-                funnels.Add(new CircusPath.Funnel { name = "Into the " + name, origin = a - ta * 6, heading = CircusPath.Heading(ta), length = 6, halfWidth = 4 });
-                funnels.Add(new CircusPath.Funnel { name = "Back into the " + name, origin = b + tb * 6, heading = CircusPath.Heading(-tb), length = 6, halfWidth = 4 });
+                funnels.Add(new CircusPath.Funnel { name = "Into the " + name, origin = a - ta * 7, heading = CircusPath.Heading(ta), length = 7, halfWidth = 5, pullSpeed = 3, turnSpeed = 60 });
+                funnels.Add(new CircusPath.Funnel { name = "Back into the " + name, origin = b + tb * 7, heading = CircusPath.Heading(-tb), length = 7, halfWidth = 5, pullSpeed = 3, turnSpeed = 60 });
             }
             path.funnels = funnels.ToArray();
             path.obstacles = obstacles.ToArray();
