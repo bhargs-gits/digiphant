@@ -24,7 +24,10 @@ the World, 2 in the garden, each at its tunnel's door as if it had just walked o
 `PerformerCues` (attaches itself at Play, no rebuild needed) draws the instructions over the stage
 view. Across the top: where the elephant is and the goal there. Along the bottom: one card per
 person, showing the movement that person should make right now (no subtitle line). The roles are
-the same on the whole course: P1 steering, P2 walking, P3 speed. Legs are always moved with the arms
+P1 steering, P2 walking, P3 speed. In the tunnels (pretty, nasty and the connector) they become a
+steering person, a walking person and a trunk person: P2's arms drive the elephant forward as well
+as moving the legs (hands up in turn walks, both hands up runs), and P3's card reads "Trunk" and
+only asks for the trunk when a web blocks the way (P3 holds still otherwise). Legs are always moved with the arms
 (hands up in turn), never by stomping. Leaning is worded for the movement mode chosen in the
 DigiPhant panel (shoulder tilt when seated, leaning when standing). A card flashes when the course
 is waiting on that person:
@@ -35,12 +38,13 @@ is waiting on that person:
 The roles are real, not just text: `CircusRoles` (also attaches itself at Play) moves the controls
 at runtime. P1's lean steers (and balances on the rope), P2 moves all four legs, each leg following
 a hand height (left hand: left legs, right hand: right legs) instead of a foot lift, in both
-movement modes, and P3's left hand drives walking forward. P3 also gets the trunk (right hand),
+movement modes, and P3's left hand drives walking forward (outside the tunnels; in them, P2's two hand heights,
+averaged, drive it). P3 also gets the trunk (right hand),
 which tears down the spider webs: P2's right hand moves the right legs, so with the trunk there
 every step would curl it and could tear a web. Head, ears and tail keep the scene's saved people.
 The DigiPhant panel's slider labels (for example "Front left leg · P2") show who has what. To pick
 different people, change `steering`, `speed`, `walking` and `trunk` in `CircusRoles.cs` (and the
-card titles in `PerformerCues.Roles`); `armsMoveLegs` turns the hand-moved legs off.
+card titles in `PerformerCues.Roles`); `armsMoveLegs` turns the hand-moved legs off, and `walkerDrivesInTunnels` keeps P3 on speed in the tunnels too.
 
 Across the middle of the screen, a big message names each new stage and its goal as the elephant
 gets there (the big top, the tightrope, choosing a tunnel, each tunnel, the End of the World, the
