@@ -181,7 +181,96 @@ def _install_pose_thresholds():
 
     vision.PoseLandmarkerOptions = options
 
+# ---------------------------------------------------------------------------- one search per section
+# MediaPipe shrinks the whole picture to a small square before looking for people, so three people
+# side by side are tiny to it and it usually finds only one or two (and merges people who touch).
+# Instead each section is searched on its own: the picture is cut into the same side-by-side strips
+# the performers stand in (a little wider, so someone near a line isn't cut in half), each strip has
+# its own pose model, and the bodies found are put back into whole-picture coordinates. A body only
+# counts for the strip its shoulders are in, and if two strips find the same person near a line,
+# the clearer one is kept. With 1 performer the picture is searched whole, as before.
+SECTION_PADDING = .08        # extra width (of the whole picture) on each side of a strip
+SECTION_POSES = 2            # bodies each strip's model may find (the tracker picks one per section)
+DUPLICATE_DISTANCE = .05     # shoulder centres closer than this (picture width) are the same person
+
+
+def _shoulder_x(landmarks):
+    return (landmarks[11].x + landmarks[12].x) / 2
+
+
+def _shoulder_quality(landmarks):
+    return min(min(landmarks[i].visibility, landmarks[i].presence) for i in (11, 12))
+
+
+class _Result:
+    def __init__(self, pose_landmarks):
+        self.pose_landmarks = pose_landmarks
+
+
+class SectionDetector:
+    """Stands in for the bridge's PoseLandmarker: the same detect_for_video, one model per strip."""
+
+    def __init__(self, create, options, count):
+        import dataclasses
+        self.count = count
+        strip_options = dataclasses.replace(options, num_poses=SECTION_POSES)
+        self.models = [create(strip_options) for _ in range(count)]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def close(self):
+        for model in self.models:
+            model.close()
+
+    def detect_for_video(self, image, timestamp):
+        import mediapipe as mp
+        import numpy as np
+        picture = image.numpy_view()
+        width = picture.shape[1]
+        found = []
+        for strip, model in enumerate(self.models):
+            # Strips are in the camera's own (unmirrored) picture; the order doesn't matter here,
+            # the SectionTracker decides who is P1, P2, ... from the positions.
+            low, high = strip / self.count, (strip + 1) / self.count
+            left = max(0, int((low - SECTION_PADDING) * width))
+            right = min(width, int(round((high + SECTION_PADDING) * width)))
+            crop = np.ascontiguousarray(picture[:, left:right])
+            result = model.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=crop), timestamp)
+            scale, offset = (right - left) / width, left / width
+            for landmarks in result.pose_landmarks:
+                for landmark in landmarks:
+                    landmark.x = offset + landmark.x * scale
+                x = _shoulder_x(landmarks)
+                last = strip == self.count - 1
+                if low <= x < high or (last and x <= high):
+                    found.append(landmarks)
+        # The same person found by two strips (standing on a line): keep the clearer one.
+        found.sort(key=_shoulder_quality, reverse=True)
+        kept = []
+        for landmarks in found:
+            if all(abs(_shoulder_x(landmarks) - _shoulder_x(k)) > DUPLICATE_DISTANCE for k in kept):
+                kept.append(landmarks)
+        return _Result(kept)
+
+
+def _install_section_detection():
+    from mediapipe.tasks.python import vision
+    create = vision.PoseLandmarker.create_from_options
+
+    def create_from_options(options):
+        if _section_count <= 1:
+            return create(options)
+        return SectionDetector(create, options, _section_count)
+
+    vision.PoseLandmarker.create_from_options = staticmethod(create_from_options)
+
+
 if __name__ == '__main__':
     _install_pose_thresholds()
+    _install_section_detection()
     _install_mirrored_preview()
     bridge.main()
