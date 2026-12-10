@@ -177,6 +177,19 @@ namespace ABA.Circus.EditorTools
             return c;
         });
 
+        /// <summary>The Santa hat's red-leaved bush: the hedge's leaves, in deep reds.</summary>
+        public static Texture2D HatBush() => Make("HatBush", 1024, 1024, true, (u, v) =>
+        {
+            Worley(u, v, 40, out float f1, out float f2, out float id, out Vector2 toCentre);
+            float leaf = Mathf.Clamp01((f2 - f1) * 6);
+            float shade = .55f + .45f * Mathf.Clamp01(.5f + Vector2.Dot(toCentre.normalized, new Vector2(.6f, .8f)) * f1 * 3);
+            Color dark = new Color(.16f, .01f, .02f), mid = new Color(.62f, .04f, .05f), light = new Color(.95f, .16f, .12f);
+            Color c = Color.Lerp(mid, light, id * .6f + Fbm(u, v, 6, 3) * .4f) * shade;
+            c = Color.Lerp(dark, c, Smooth(0, .35f, leaf));
+            c *= .8f + .35f * Fbm(u, v, 3, 3);
+            return c;
+        });
+
         /// <summary>Lawn: fine blades in two directions over soft patches.</summary>
         public static Texture2D Lawn() => Make("Lawn", 1024, 1024, true, (u, v) =>
         {

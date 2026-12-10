@@ -20,7 +20,7 @@ namespace ABA.Circus
     public class GardenMeshes : MonoBehaviour
     {
         /// <summary>Submesh order; the renderer's materials must follow it.</summary>
-        public enum Part { Hedge, Gravel, Water, Foliage, BlueFlowers, WhiteFlowers, Pumpkin, Bark, Blossom, Glow, Moon, Iron, Lamp, Stone, Ornament }
+        public enum Part { Hedge, Gravel, Water, Foliage, BlueFlowers, WhiteFlowers, Pumpkin, Bark, Blossom, Glow, Moon, Iron, Lamp, Stone, Ornament, HatBush }
 
         [Serializable]
         public struct Hedge
@@ -1157,7 +1157,7 @@ namespace ABA.Circus
                 Lathe(Part.Iron, p, new[] { new Vector2(.18f, 0), new Vector2(.18f, .1f), new Vector2(.1f, .2f), new Vector2(.08f, .3f) }, 8);
         }
 
-        static readonly Color HatRed = new Color(.62f, .015f, .03f), HatFur = new Color(.97f, .96f, .95f);
+        static readonly Color HatFur = new Color(.97f, .96f, .95f);
 
         /// <summary>Half the hat body's width (seen from above) at <paramref name="t"/>: 0 at the brim, 1 at the tip.</summary>
         public static float SantaHatHalfWidth(SantaHat h, float t) => .8f + (h.bodyWidth * .5f - .8f) * Mathf.Pow(1 - Mathf.Clamp01(t), 1.5f);
@@ -1169,76 +1169,108 @@ namespace ABA.Circus
 
         /// <summary>
         /// A giant Santa hat lying on the ground, so it reads from overhead: a thick, shaggy white fur
-        /// brim, a soft red velvet body slumped back from it that flops over to one side, and a fur
-        /// pompom at its tip. Built from ornament vertices (matte, with a faint glow so it shows at night;
-        /// the fur has a frosty glitter).
+        /// brim, a body slumped back from it that flops over to one side, and a fur pompom at its tip.
+        /// The body is a clipped red-leaved bush, lumpy like the topiaries (the HatBush material); the
+        /// fur is built from ornament vertices (matte, with a faint glow and a frosty glitter).
         /// </summary>
         void BuildSantaHat(SantaHat h)
         {
             if (h.brim == null || h.brim.Length < 2 || h.body == null || h.body.Length < 2) return;
             var fur = new Random(seed + 404);   // its own stream, so the rest of the garden doesn't shift
             float Shag() => Mathf.Pow((float)fur.NextDouble(), 3);
-            const float bottom = -.4f;   // a little under the lawn, so nothing shows beneath
+            const float bottom = -.4f, uvScale = 2.5f;   // a little under the lawn, so nothing shows beneath
 
             // One elliptical ring per point along a centre line; side is horizontal and to the right.
-            void Loft(Vector2[] line, Func<int, float, (float w, float top)> size, int around, bool furry, out int first)
+            void Loft(Vector2[] line, Func<float, (float w, float top)> size, int around, bool furry, out int first)
             {
-                first = vertices.Count;
+                int rings = line.Length, k = around + 1;
                 float total = 0;
-                var along = new float[line.Length];
-                for (int i = 1; i < line.Length; i++) along[i] = total += Vector2.Distance(line[i], line[i - 1]);
-                for (int i = 0; i < line.Length; i++)
+                var along = new float[rings];
+                for (int i = 1; i < rings; i++) along[i] = total += Vector2.Distance(line[i], line[i - 1]);
+                var p = new Vector3[rings, k];
+                var n = new Vector3[rings, k];
+                var tile = new float[rings];
+                var shade = new float[rings, k];
+                for (int i = 0; i < rings; i++)
                 {
-                    Vector2 tangent = (line[Mathf.Min(line.Length - 1, i + 1)] - line[Mathf.Max(0, i - 1)]).normalized;
+                    Vector2 tangent = (line[Mathf.Min(rings - 1, i + 1)] - line[Mathf.Max(0, i - 1)]).normalized;
                     Vector3 side = new Vector3(tangent.y, 0, -tangent.x);
-                    var (w, top) = size(i, along[i] / total);
+                    var (w, top) = size(along[i] / total);
                     w = Mathf.Max(.04f, w);
                     float v = Mathf.Max(.04f, (top - bottom) * .5f);
+                    float perimeter = Mathf.PI * (3 * (w + v) - Mathf.Sqrt((3 * w + v) * (w + 3 * v)));
+                    tile[i] = Mathf.Max(1, Mathf.Round(perimeter / uvScale));
                     Vector3 centre = Flat(line[i], floor + top - v);
-                    for (int j = 0; j <= around; j++)
+                    float scale = Mathf.Min(1, Mathf.Min(w, v));
+                    for (int j = 0; j < k; j++)
                     {
                         float a = j / (float)around * Mathf.PI * 2, cos = Mathf.Cos(a), sin = Mathf.Sin(a);
-                        Vector3 n = (side * cos / w + Vector3.up * sin / v).normalized;
-                        Vector3 p = centre + side * cos * w + Vector3.up * sin * v;
-                        float scale = Mathf.Min(1, Mathf.Min(w, v));
-                        Color color;
+                        if (j == around) { p[i, j] = p[i, 0]; n[i, j] = n[i, 0]; shade[i, j] = shade[i, 0]; continue; }   // the seam
+                        Vector3 normal = (side * cos / w + Vector3.up * sin / v).normalized;
+                        Vector3 q = centre + side * cos * w + Vector3.up * sin * v;
                         if (furry)
                         {
                             // Shaggy: lumps, finer tufts and the odd long spike.
-                            float lump = Noise(p * 1.6f), tuft = Noise(p * 4.4f + Vector3.one * 7);
-                            p += n * ((lump - .5f) * .55f + (tuft - .5f) * .35f + Shag() * .5f) * scale;
-                            color = HatFur * Mathf.Lerp(.62f, 1.02f, n.y * .5f + .5f) * Mathf.Lerp(.82f, 1.03f, tuft);
+                            float tuft = Noise(q * 4.4f + Vector3.one * 7);
+                            q += normal * ((Noise(q * 1.6f) - .5f) * .55f + (tuft - .5f) * .35f + Shag() * .5f) * scale;
+                            shade[i, j] = tuft;
                         }
                         else
                         {
-                            // Heavy cloth: soft folds running along it and a gentle lumpiness.
-                            float fold = Mathf.Sin(a * 5 + along[i] * .3f);
-                            p += n * (fold * .28f + (Noise(p * .5f) - .5f) * .45f) * scale;
-                            color = HatRed * Mathf.Lerp(.5f, 1.1f, n.y * .5f + .5f) * (1 + fold * .22f);
+                            // Clipped bush: big soft clumps with smaller ones on them.
+                            q += normal * ((Noise(q * .55f) - .5f) * 1.2f + (Noise(q * 1.3f + Vector3.one * 5) - .5f) * .9f
+                                           + (Noise(q * 3.1f + Vector3.one * 3) - .5f) * .4f) * scale;
                         }
-                        OVertex(p, n, color, furry ? .3f : .22f, furry ? 0 : .06f, furry ? .25f : 0, Vector2.zero);
+                        p[i, j] = q;
+                        n[i, j] = normal;
                     }
                 }
-                for (int i = 0; i < line.Length - 1; i++)
+                // The bush is shaded by its clumps: normals from the lumpy surface itself.
+                if (!furry)
+                {
+                    var lumpy = new Vector3[rings, k];
+                    for (int i = 0; i < rings; i++)
+                        for (int j = 0; j < around; j++)
+                        {
+                            Vector3 across = p[i, (j + 1) % around] - p[i, (j + around - 1) % around];
+                            Vector3 lengthwise = p[Mathf.Min(rings - 1, i + 1), j] - p[Mathf.Max(0, i - 1), j];
+                            Vector3 m = Vector3.Cross(across, lengthwise).normalized;
+                            if (Vector3.Dot(m, n[i, j]) < 0) m = -m;
+                            lumpy[i, j] = m.sqrMagnitude > .5f ? m : n[i, j];
+                        }
+                    for (int i = 0; i < rings; i++) { for (int j = 0; j < around; j++) n[i, j] = lumpy[i, j]; n[i, around] = n[i, 0]; }
+                }
+                first = vertices.Count;
+                for (int i = 0; i < rings; i++)
+                    for (int j = 0; j < k; j++)
+                    {
+                        if (furry)
+                        {
+                            Color color = HatFur * Mathf.Lerp(.62f, 1.02f, n[i, j].y * .5f + .5f) * Mathf.Lerp(.82f, 1.03f, shade[i, j]);
+                            OVertex(p[i, j], n[i, j], color, .3f, 0, .25f, Vector2.zero);
+                        }
+                        else Vertex(p[i, j], n[i, j], new Vector2(j / (float)around * tile[i], along[i] / uvScale));
+                    }
+                Part part = furry ? Part.Ornament : Part.HatBush;
+                for (int i = 0; i < rings - 1; i++)
                     for (int j = 0; j < around; j++)
                     {
-                        int a = first + i * (around + 1) + j, b = a + around + 1;
+                        int a = first + i * k + j, b = a + k;
                         Vector3 outward = normals[a] + normals[a + 1] + normals[b];
-                        Triangle(Part.Ornament, a, b, a + 1, outward);
-                        Triangle(Part.Ornament, a + 1, b, b + 1, outward);
+                        Triangle(part, a, b, a + 1, outward);
+                        Triangle(part, a + 1, b, b + 1, outward);
                     }
             }
 
-            // The red body. Its open end at the brim is closed with a fan (hidden in the fur anyway).
-            var body = Resample(h.body, false, .3f);
-            const int bodyAround = 36;
-            Loft(body, (i, t) => (SantaHatHalfWidth(h, t), SantaHatTop(h, t)), bodyAround, false, out int bodyStart);
+            // The body. Its open end at the brim is closed with a fan (hidden in the fur anyway).
+            var body = Resample(h.body, false, .25f);
+            const int bodyAround = 48;
+            Loft(body, t => (SantaHatHalfWidth(h, t), SantaHatTop(h, t)), bodyAround, false, out int bodyStart);
             {
                 Vector2 back = (body[0] - body[1]).normalized;
                 Vector3 n = new Vector3(back.x, 0, back.y);
-                float top = SantaHatTop(h, 0);
-                int c = OVertex(Flat(body[0], floor + top * .5f), n, HatRed * .6f, .22f, .06f, 0, Vector2.zero);
-                for (int j = 0; j < bodyAround; j++) Triangle(Part.Ornament, c, bodyStart + j, bodyStart + j + 1, n);
+                int c = Vertex(Flat(body[0], floor + SantaHatTop(h, 0) * .5f), n, new Vector2(.5f, 0));
+                for (int j = 0; j < bodyAround; j++) Triangle(Part.HatBush, c, bodyStart + j, bodyStart + j + 1, n);
             }
 
             // The fur brim, rounded off at both ends.
@@ -1246,7 +1278,7 @@ namespace ABA.Circus
             float brimLength = 0;
             for (int i = 1; i < brim.Length; i++) brimLength += Vector2.Distance(brim[i], brim[i - 1]);
             float half = h.brimWidth * .5f;
-            Loft(brim, (i, t) =>
+            Loft(brim, t =>
             {
                 float end = Mathf.Min(t, 1 - t) * brimLength, u = Mathf.Clamp01(end / half);
                 float round = Mathf.Sqrt(1 - (1 - u) * (1 - u));

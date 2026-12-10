@@ -1441,7 +1441,7 @@ namespace ABA.Circus.EditorTools
             g.AddComponent<MeshFilter>();
             var renderer = g.AddComponent<MeshRenderer>();
             renderer.sharedMaterials = new[] { m.hedge, m.gravel, m.water, m.foliage, m.blueFlower, m.whiteFlower, m.pumpkin, m.bark, m.blossom, m.glow, m.moon,
-                                               m.iron, m.lamp, m.stone, m.ornament };
+                                               m.iron, m.lamp, m.stone, m.ornament, m.hatBush };
             var garden = g.AddComponent<GardenMeshes>();
             garden.floor = floor;
 
@@ -1959,7 +1959,7 @@ namespace ABA.Circus.EditorTools
                 {
                     left.Add(p - side * halfWidth);
                     right.Add(p + side * halfWidth);
-                    clear.Add(new GardenFlora.Clear { line = new[] { p }, halfWidth = halfWidth + .2f });
+                    clear.Add(new GardenFlora.Clear { line = new[] { p - side * (halfWidth + .2f), p + side * (halfWidth + .2f) }, halfWidth = .7f });
                 }
                 AddWalls(walls, left.ToArray(), body + .3f);
                 AddWalls(walls, right.ToArray(), body + .3f);
@@ -2602,7 +2602,7 @@ namespace ABA.Circus.EditorTools
             public readonly Material canvas, stands, sawdust, curb, ringFloor, bulb, planks, gold, iron, redPaint, rope, streamer, streak, drum, blueBall;
             public readonly Material confetti, ringTeal;
             public readonly Material velvet, pinkGlow, oldWood, rag, root, web, bottle, felt, nastyFelt, silk, tendril, cocoon;
-            public readonly Material hedge, lawn, gravel, water, foliage, blueFlower, whiteFlower, pumpkin, bark, blossom, glow, moon, stone, lamp, night, plant, spray, firefly, ornament;
+            public readonly Material hedge, lawn, gravel, water, foliage, blueFlower, whiteFlower, pumpkin, bark, blossom, glow, moon, stone, lamp, hatBush, night, plant, spray, firefly, ornament;
             public readonly Material sketchFill, sketchInk, sketchMarks, paperGround, paperWall, paperScraps, paperTiles, flake, veil, nightVeil;
 
             public Materials()
@@ -2696,6 +2696,12 @@ namespace ABA.Circus.EditorTools
                 gravel = Lit("Circus_Gravel", Color.white, CircusTextures.Gravel(), 1, .1f);
                 water = Lit("Circus_Water", new Color(.02f, .04f, .09f), null, 1, .96f);
                 foliage = Lit("Circus_Foliage", new Color(.7f, .8f, .7f), hedgeArt, 1, .05f);
+                var hatBushArt = CircusTextures.HatBush();
+                hatBush = Lit("Circus_HatBush", Color.white, hatBushArt, 1, .08f);
+                hatBush.EnableKeyword("_EMISSION");   // a soft glow of its own, so the hat stays red at night
+                hatBush.SetTexture("_EmissionMap", hatBushArt);
+                hatBush.SetColor("_EmissionColor", Color.white * 1.15f);
+                hatBush.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                 foliage.SetFloat("_Cull", (float)CullMode.Off);
                 blueFlower = Glowing("Circus_BlueFlower", new Color(.25f, .4f, 1f), new Color(.18f, .35f, 1f) * 1.6f);
                 whiteFlower = Glowing("Circus_WhiteFlower", new Color(.95f, .95f, .9f), new Color(.85f, .9f, 1f) * 1.1f);
