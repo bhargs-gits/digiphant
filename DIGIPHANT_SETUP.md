@@ -94,6 +94,14 @@ Not yet verified (needs the Mac, Unity and a camera):
 
 Symptom: Play launched the bridge, but it logged `OpenCV: not authorized to capture video (status 0)` and Unity never appeared under System Settings → Privacy & Security → Camera. Cause: macOS shows the camera prompt only when an app with UI opens a camera; the bridge is a windowless child process, so the request is silently dropped.
 
-Fix: `Assets/StudentWork/Editor/CameraPermission.cs` opens a camera from Unity itself (WebCamTexture) outside Play mode, once per editor session, which triggers the prompt for Unity. The bridge Unity launches then inherits that access. Also available as menu **DigiPhant → Request Camera Permission (macOS)**. After allowing, reopen Unity.
+Fix: `Assets/StudentWork/Editor/CameraPermission.cs` opens a camera from Unity itself (WebCamTexture), which triggers the prompt for Unity. The bridge Unity launches then inherits that access. It asks once per editor session, and again whenever the bridge logs "not authorized" (in Play mode too). It keeps the camera open for up to 30 s so the prompt can be answered. Also available as menu **DigiPhant → Request Camera Permission (macOS)**.
+
+Still "status 0" and no prompt ever appears (seen 2026-12-03 on Bhargavi's MacBook Air): the editor was opened from **Unity Hub**, so macOS treats the Hub as the app asking for the camera. The Hub has no camera usage text, so macOS can't prompt and never records an answer. Fix: quit Unity and open it directly, not from the Hub:
+
+```sh
+open -n -a /Applications/Unity/Hub/Editor/6000.6.10f1/Unity.app --args -projectPath "$PWD"
+```
+
+Run that from the project folder. After relaunching this way, Unity reported camera frames at once.
 
 If access is ever revoked: `tccutil reset Camera com.unity3d.UnityEditor5.x`, reopen Unity, Allow.
