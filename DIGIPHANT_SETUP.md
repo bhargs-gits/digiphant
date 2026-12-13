@@ -97,3 +97,12 @@ Symptom: Play launched the bridge, but it logged `OpenCV: not authorized to capt
 Fix: `Assets/StudentWork/Editor/CameraPermission.cs` opens a camera from Unity itself (WebCamTexture) outside Play mode, once per editor session, which triggers the prompt for Unity. The bridge Unity launches then inherits that access. Also available as menu **DigiPhant → Request Camera Permission (macOS)**. After allowing, reopen Unity.
 
 If access is ever revoked: `tccutil reset Camera com.unity3d.UnityEditor5.x`, reopen Unity, Allow.
+
+## Circus performance scene (ABA_Circus)
+
+- Performance scene: `Assets/StudentWork/Scenes/ABA_Circus.unity`, build scene 0 (since 2026-12-12; `ABA_P2` is kept but disabled). Course code, shaders and generated assets: `Assets/StudentWork/Courses/Circus/`.
+- Roles (`CircusRoles`): P1 head tilt steers, P2 raised hand walks, P3 raised hand adds speed (trunk and web-tearing in the tunnels). Details in `Assets/StudentWork/Courses/Circus/README.md`.
+- Tracking: `ABATracking/bridge_head_tilt.py` replaces the starter's `bridge.py` launch when present. It imports the instructor's bridge unchanged and changes only: head-tilt Lean channel, pose thresholds .4, per-section performer selection (P1 left to P3 right), mirrored preview.
+- Python dependencies: none added. Uses the starter venv built by `setup_mac.sh` from `DigiPhantStarter/Tracking/requirements.txt` (starter commit `4e6dab5271c618d1c0bfb2022c41c0d37cd8d69f`).
+- Note: the Circus scene has `stageRadius: 0` (unlimited); `ABA_P2` has 30. The earlier radius-15 limitation applies to the Savannah stand-in only.
+- Not done: MediaPipe tasks beyond pose, Teachable Machines.
