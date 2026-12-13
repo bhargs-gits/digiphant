@@ -40,4 +40,4 @@ Controls: `DigiPhantStarter/controls.md` after setup, or https://github.com/komm
 
 **Tested improvement:** We split the camera picture into fixed left, middle and right sections, one per performer (P1, P2, P3), instead of following people around. Whoever sits in a section is that performer, so nobody gets swapped when they move or cross a line. We tested it with three performers at the camera.
 
-**Remaining limitation:** OpenCV on macOS only gives a 640 x 480 camera picture, so with three people the performers must sit about 2 m back with gaps between them, faces lit from the front, and keep raised hands in frame. Tracking is less reliable otherwise. We also did not add a MediaPipe task beyond pose or a Teachable Machines model.
+**Remaining limitation:** OpenCV on macOS only gives a 640 x 480 camera picture, so with three people the performers must sit about 2 m back with gaps between them, faces lit from the front, and keep raised hands in frame. Tracking is less reliable otherwise.
